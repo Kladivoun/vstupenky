@@ -1,4 +1,4 @@
-// (c) 2026 KeCl v1.0
+// (c) 2026 KeCl v1.3
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { Store } from '../src/index.js';
@@ -116,4 +116,45 @@ test('používaná relace se prodlužuje', async () => {
   db.set('sessions', Object.fromEntries(Object.keys(db.get('sessions')).map(k => [k, Date.now() + 2 * day])));
   await call('GET', '/data', { session: s });
   assert.ok(Object.values(db.get('sessions'))[0] > Date.now() + 29 * day);
+});
+
+test('odkaz: jen pro přihlášené a jen na veřejný web', async () => {
+  const certs = globalThis.fetch, seen = [];
+  const s = await login();
+  globalThis.fetch = async u => { seen.push(String(u)); return new Response('x'); };
+  try {
+    for (const session of [undefined, 'a'.repeat(64)]) assert.equal((await call('POST', '/link', { session, body: { url: 'https://t.example/1' } })).status, 401);
+    for (const url of ['', 'ftp://t.example/', 'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://[::1]/', 'http://localhost/', 'https://a.internal/', 'https://t.example:8080/', 'https://a:b@t.example/', 'https://x.workers.dev/'])
+      assert.equal((await call('POST', '/link', { session: s, body: { url } })).status, 400, url);
+    assert.deepEqual(seen, []);
+  } finally { globalThis.fetch = certs; }
+});
+
+test('odkaz: přesměrování s cookie, chyby webu a limit velikosti', async () => {
+  const certs = globalThis.fetch, s = await login(), seen = [];
+  const link = body => call('POST', '/link', { session: s, body });
+  globalThis.fetch = async (u, o) => {
+    seen.push([u, o.headers.Cookie]);
+    const to = (l, c) => new Response(null, { status: 302, headers: { Location: l, ...(c && { 'Set-Cookie': c }) } });
+    return { 'https://t.example/1': () => to('/2', 'sid=7; Path=/'), 'https://t.example/2': () => to('https://cdn.example/a.pdf'), 'https://cdn.example/a.pdf': () => new Response('%PDF-1'),
+      'https://t.example/in': () => to('http://10.0.0.1/'), 'https://t.example/loop': () => to('/loop'), 'https://t.example/403': () => new Response('', { status: 403 }),
+      'https://t.example/big': () => new Response(new Uint8Array(10_000_001)) }[u]();
+  };
+  try {
+    const r = await link({ url: 'https://t.example/1' });
+    assert.deepEqual([r.status, r.headers.get('X-Url'), await r.text()], [200, 'https://cdn.example/a.pdf', '%PDF-1']);
+    assert.deepEqual(seen.map(x => x[1]), [undefined, 'sid=7', undefined]);
+    for (const [p, st] of [['in', 400], ['loop', 422], ['403', 422], ['big', 413]]) assert.equal((await link({ url: 'https://t.example/' + p })).status, st, p);
+  } finally { globalThis.fetch = certs; }
+});
+
+test('odkaz: vykreslení stránky prohlížečem', async () => {
+  const s = await login(), link = () => call('POST', '/link', { session: s, body: { url: 'https://t.example/1', draw: true } });
+  assert.equal((await link()).status, 501);
+  let got;
+  env.BROWSER = { quickAction: async (...a) => { got = a; return new Response('%PDF-2'); } };
+  assert.equal(await (await link()).text(), '%PDF-2');
+  assert.deepEqual([got[0], got[1].url], ['pdf', 'https://t.example/1']);
+  env.BROWSER = { quickAction: async () => new Response('', { status: 429 }) };
+  assert.equal((await link()).status, 429);
 });

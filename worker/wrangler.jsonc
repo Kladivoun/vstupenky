@@ -1,4 +1,4 @@
-// (c) 2026 KeCl v1.0
+// (c) 2026 KeCl v1.3
 {
   "name": "kefa-vstupenky-auth",
   "main": "src/index.js",
@@ -12,6 +12,8 @@
     // Client ID není tajné; je společné s appkami Summary a Předplatná
     "GOOGLE_CLIENT_ID": "656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com"
   },
+  // prohlížeč na vykreslení stránek z odkazu; v bezplatném tarifu 10 minut denně
+  "browser": { "binding": "BROWSER" },
   "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }]
   // V administraci Cloudflare (Settings → Variables and Secrets, typ Secret):

@@ -27,6 +27,10 @@ Google Client ID je společné s Předplatnými a Sumarizátorem, v Google se ni
 
 Používá stejný Google projekt a stejné oprávnění `gmail.readonly` jako Předplatná. Pokud tam hledání v Gmailu funguje, není potřeba nic nastavovat, jinak postupuj podle [návodu Předplatných](https://github.com/Kladivoun/predplatna/blob/main/worker/README.md), část 3.
 
+## Vstupenky z odkazu
+
+Cizí web prohlížeč přečíst nesmí, stránku proto načte služba (jen pro přihlášeného majitele). Appka použije PDF z odkazu nebo PDF ke stažení na stránce. Když tam žádné není, služba stránku vykreslí přes Cloudflare Browser Run (`BROWSER` ve `worker/wrangler.jsonc`, bezplatný tarif 10 minut denně) a appka z ní vyčte QR kódy a udělá z nich PDF. Stránky za přihlášením takto načíst nejde.
+
 ## Testy
 
 `cd worker && npm test`
