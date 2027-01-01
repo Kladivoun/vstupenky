@@ -1,6 +1,6 @@
 # Kefovy vstupenky
 
-© 2027 KeCl · v1.8
+© 2027 KeCl · v1.9
 
 Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
 
@@ -19,7 +19,7 @@ Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře d
 3. Ve službě otevři **Settings → Runtime variables and secrets** (ne sekci v části **Builds**), přidej `ALLOWED_EMAIL` s Google účtem, který smí ke vstupenkám, zaškrtni **Secret** a dej **Deploy**.
 4. V **Settings → Build → Build watch paths** nastav `worker/*`.
 
-Kontrola: `https://kefa-vstupenky-auth.kefalin.workers.dev/data` musí bez přihlášení odpovědět „Chybí přihlášení.“
+Kontrola: `https://kefa-vstupenky-auth.kefalin.workers.dev/data` musí bez přihlášení odpovědět „Chybí přihlášení.“ Nasazenou verzi ukáže `/version` a v appce Nastavení → Online služba.
 
 Google Client ID je společné s Předplatnými a Sumarizátorem, v Google se nic nenastavuje.
 

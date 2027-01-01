@@ -1,9 +1,10 @@
-// © 2027 KeCl · v1.4
+// © 2027 KeCl · v1.5
 // Ověří Google účet a teprve pak vydá nebo uloží vstupenky (údaje i soubory).
 // Po přihlášení dostane prohlížeč vlastní relaci (30 dní), která umí jen číst a zapisovat tato data.
 // Relace se používáním prodlužuje.
 
 const CERTS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
+const VERSION = '1.5'; // zvyš s každou změnou služby a stejně i SVC_VERSION v appce
 const MAX_BODY = 900_000;
 const MAX_FILE = 10_000_000;
 const CHUNK = 1_000_000; // jedna hodnota v úložišti má omezenou velikost, soubor se proto dělí
@@ -222,6 +223,7 @@ async function handle(request, env) {
   const route = `${request.method} ${fileId ? '/file' : path}`;
   const ops = { 'POST /login': 'login', 'GET /data': 'read', 'PUT /data': 'write', 'POST /logout': 'logout', 'POST /logout-all': 'logout-all',
     'POST /hit': 'hit', 'GET /count': 'count', 'POST /link': 'link', 'PUT /file': 'file-write', 'GET /file': 'file-read', 'DELETE /file': 'file-delete' };
+  if (route === 'GET /version') return { version: VERSION }; // veřejné: jen podle toho se pozná, co je nasazené
   const op = ops[route];
   if (!op) throw new HttpError(404, 'Neznámá adresa.');
   if (!env.ALLOWED_EMAIL?.trim()) throw new HttpError(500, 'Ve službě chybí hodnota ALLOWED_EMAIL.');

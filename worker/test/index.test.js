@@ -1,4 +1,4 @@
-// © 2027 KeCl · v1.4
+// © 2027 KeCl · v1.5
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { Store } from '../src/index.js';
@@ -165,4 +165,10 @@ test('počítadlo návštěv: jen pro přihlášené, data nechá být', async (
   await call('PUT', '/data', { session: s, body: { rev: 0, data } });
   assert.deepEqual([await n('GET', '/count'), await n('POST', '/hit'), await n('POST', '/hit'), await n('GET', '/count')], [0, 1, 2, 2]);
   assert.deepEqual(await (await call('GET', '/data', { session: s })).json(), { rev: 1, data });
+});
+
+test('verze služby je veřejná a nic dalšího neprozradí', async () => {
+  const r = await call('GET', '/version');
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(await r.json()), ['version']);
 });

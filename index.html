@@ -153,7 +153,8 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.8';
+const APP_VERSION = '1.9';
+const SVC_VERSION = '1.5'; // verze služby (worker/), se kterou appka počítá
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
@@ -953,7 +954,16 @@ function viewSettings() {
     <p class="mut">Jeden soubor se všemi akcemi i s PDF uvnitř (${count(n)}). Obsahuje platné vstupenky, tak ho nikomu neposílej.</p>
     <div class="acts" style="margin-top: 14px"><button class="btn line" data-act="bsave" ${n ? '' : 'disabled'}>${backup ? `Uložit soubor (${mb} MB)` : 'Exportovat zálohu'}</button><button class="btn line" data-act="bload">Importovat zálohu</button></div>
     ${backup?.missing ? `<p class="err" style="margin-top: 10px">Některé soubory vstupenek se nepodařilo najít (${backup.missing}), v záloze chybí.</p>` : ''}
-    <p class="mut" style="margin-top: 14px">Import jen doplní, co v appce chybí. Uložené vstupenky nepřepíše.</p>`;
+    <p class="mut" style="margin-top: 14px">Import jen doplní, co v appce chybí. Uložené vstupenky nepřepíše.</p>
+    <h2 style="margin-top: 28px">Online služba</h2><p class="mut" id="sv">Zjišťuji stav…</p>`;
+  serviceState().then(t => { const el = $('#sv'); if (el) el.textContent = t; });
+}
+async function serviceState() {
+  let v;
+  try { v = (await api('GET', '/version')).version; }
+  catch (e) { if (e.status !== 404) return e.offline ? 'Služba teď neodpovídá. Uložené vstupenky otevřeš dál.' : `Služba hlásí chybu: ${e.message}`; }
+  if (v === SVC_VERSION) return `Běží v pořádku, verze ${v}.`;
+  return `Na Cloudflare běží ${v ? `verze ${v}` : 'starší verze'}, appka potřebuje ${SVC_VERSION}. Ukládání funguje, ale nemusí jít počítadlo návštěv a načítání z odkazu.`;
 }
 async function makeBackup(say) {
   const list = live(), ids = [...new Set(list.flatMap(filesOf))], parts = [`{"app":"kefovy-vstupenky","format":1,"version":"${APP_VERSION}","exported":"${new Date().toISOString()}","events":${JSON.stringify(list)},"files":{`];

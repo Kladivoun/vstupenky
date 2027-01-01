@@ -1,7 +1,7 @@
-// © 2027 KeCl · v1.8
+// © 2027 KeCl · v1.9
 // Uloží appku do zařízení, aby se otevřela i bez signálu. Vstupenky samotné drží IndexedDB.
 // S každou novou verzí appky zvyš i číslo zde.
-const CACHE = 'vstupenky-1.8';
+const CACHE = 'vstupenky-1.9';
 const SHELL = ['./', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/portal.png',
   'lib/jsQR.js', 'lib/pdf-lib.min.js', 'lib/pdf.min.mjs', 'lib/pdf.worker.min.mjs',
   'lib/archivo-latin-wght-normal.woff2', 'lib/archivo-latin-ext-wght-normal.woff2'];
