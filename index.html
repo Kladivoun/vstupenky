@@ -42,14 +42,12 @@
   #app.wide { max-width: 1200px; }
   .grow { flex: 1; min-height: 20px; }
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-  .head h1 { flex: 1; }
+  .head h1 { flex: 1; white-space: nowrap; font-size: clamp(15px, calc((100vw - 222px) / 6.1), 30px); } /* název se nikdy nezalomí, na úzkém displeji se plynule zmenší */
+  .head .gear, .head .theme-toggle { margin-right: -8px; } /* ikony blíž k sobě */
   .logo, .portal { flex: none; width: 44px; height: 44px; border-radius: 12px; }
   .portal { padding: 2px; } /* obrázek 40 px jako ve Filmotéce, dotyková plocha zůstává 44 px */
   .portal img { display: block; width: 40px; height: 40px; border-radius: 10px; }
-  .gear { flex: none; display: grid; place-items: center; width: 36px; height: 44px; color: var(--mut); }
-  @media (max-width: 400px) { .head { gap: 8px; } .head h1 { font-size: 26px; } }
-  @media (max-width: 370px) { .head h1 { font-size: 22px; } }
-  @media (max-width: 340px) { .head h1 { font-size: 15px; } }
+  .gear { flex: none; display: grid; place-items: center; width: 32px; height: 44px; color: var(--mut); }
   .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .txt { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 600; text-decoration: none; }
   .btn { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 54px; padding: 8px 20px; border-radius: 16px; border: 1px solid var(--btn); background: var(--btn); color: var(--btnt); font-size: 17px; font-weight: 700; text-decoration: none; }
@@ -152,7 +150,7 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
@@ -510,6 +508,7 @@ function guess(lines, d, hint) {
   const time = labelled('time')?.t.match(/(\d{1,2})[:.](\d\d)\s?([ap]m)?/i), col = k => { const v = labelled(k); return v?.col ? v.t : ''; };
   return { title, place: place.slice(0, 120), time: time ? hm(time[1], time[2], time[3]) : '', cols: { sector: col('sector'), row: col('row'), seat: col('seat') }, sector: sector && sector[0].toUpperCase() + sector.slice(1).toLowerCase() };
 }
+const cinemaPlace = t => t.replace(/sál sál /i, 'sál ').replace(/^Cinema City Nový(?=,|$)/, 'Cinema City Nový Smíchov');
 function parse(lines, fileName, hint) {
   const L = lines.map(l => l.t), all = L.join('\n'), f = { title: '', date: '', time: '', place: '', row: '', seat: '', sector: '' };
   const d = eventDate(all);
@@ -522,7 +521,7 @@ function parse(lines, fileName, hint) {
   const cinema = /^\d{15}$/.test(L[0] || '') && /^\D+\d{1,2}\.\d{1,2}\.20\d\d \d{1,2}:\d\d$/.test(L[2] || '');
   if (cinema) { // Cinema City: popisky jsou jen v obrázku, text má pevné pořadí
     const nums = L.slice(4).filter(l => /^\d{1,3}$/.test(l)), hall = L.slice(4).find(l => !/^\d{1,3}$/.test(l)) || '';
-    Object.assign(f, { title: L[1], place: `Cinema City ${(L[3] || '').split(' ')[0]}${hall ? ', sál ' + hall : ''}`, row: nums[0] || '', seat: nums[1] || '' });
+    Object.assign(f, { title: L[1], place: cinemaPlace(`Cinema City ${lines[3]?.cells?.[0]?.t || ''}${hall ? ', sál ' + hall : ''}`), row: nums[0] || '', seat: nums[1] || '' });
   } else if (/ticketportal/i.test(all)) {
     const stub = L.findIndex(l => /^\d{18}$/.test(l));
     if (stub >= 0) f.title = L[stub + 1] || '';
@@ -1270,6 +1269,9 @@ setInterval(() => { theme(); if ($('.ticket') && !document.hidden) render(); }, 
   theme();
   svc = await get('kv', 'svc') || {}; events = await get('kv', 'events') || []; drop = await get('kv', 'drop') || [];
   have = new Set(await db('files', 'readonly', o => o.getAllKeys()));
+  // v1.7: oprava dříve uloženého „sál Sál 09“ a zkráceného „Cinema City Nový“
+  const fix = events.map(e => !e.del && e.place && cinemaPlace(e.place) !== e.place ? { ...e, place: cinemaPlace(e.place), u: stamp(e) } : e);
+  if (svc.on && fix.some((e, i) => e !== events[i])) { events = fix; svc.dirty = true; await put('kv', 'events', events); await saveSvc(); }
   await render();
   if (svc.on) sync().catch(() => {});
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));

@@ -1,6 +1,6 @@
 # Kefovy vstupenky
 
-(c) 2026 KeCl v1.6
+(c) 2026 KeCl v1.7
 
 Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
 
