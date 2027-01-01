@@ -1,4 +1,4 @@
-// (c) 2026 KeCl v1.3
+// © 2027 KeCl · v1.4
 // Ověří Google účet a teprve pak vydá nebo uloží vstupenky (údaje i soubory).
 // Po přihlášení dostane prohlížeč vlastní relaci (30 dní), která umí jen číst a zapisovat tato data.
 // Relace se používáním prodlužuje.
@@ -93,6 +93,12 @@ export class Store {
       await this.db.put('sessions', sessions);
     }
     if (op === 'check') return Response.json({ ok: true });
+    // Počítadlo návštěv: jediné číslo, žádné údaje o návštěvě.
+    if (op === 'hit' || op === 'count') {
+      const count = ((await this.db.get('visits')) || 0) + (op === 'hit' ? 1 : 0);
+      if (op === 'hit') await this.db.put('visits', count);
+      return Response.json({ count });
+    }
     if (op === 'file-write') return this.writeFile(id, new Uint8Array(await request.arrayBuffer()));
     if (op === 'file-read') return this.readFile(id);
     if (op === 'file-delete') {
@@ -215,7 +221,7 @@ async function handle(request, env) {
   const fileId = path.match(/^\/file\/([a-z0-9-]{8,64})$/)?.[1];
   const route = `${request.method} ${fileId ? '/file' : path}`;
   const ops = { 'POST /login': 'login', 'GET /data': 'read', 'PUT /data': 'write', 'POST /logout': 'logout', 'POST /logout-all': 'logout-all',
-    'POST /link': 'link', 'PUT /file': 'file-write', 'GET /file': 'file-read', 'DELETE /file': 'file-delete' };
+    'POST /hit': 'hit', 'GET /count': 'count', 'POST /link': 'link', 'PUT /file': 'file-write', 'GET /file': 'file-read', 'DELETE /file': 'file-delete' };
   const op = ops[route];
   if (!op) throw new HttpError(404, 'Neznámá adresa.');
   if (!env.ALLOWED_EMAIL?.trim()) throw new HttpError(500, 'Ve službě chybí hodnota ALLOWED_EMAIL.');

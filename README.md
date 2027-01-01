@@ -1,6 +1,6 @@
 # Kefovy vstupenky
 
-(c) 2026 KeCl v1.7
+© 2027 KeCl · v1.8
 
 Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
 
@@ -34,6 +34,10 @@ Cizí web prohlížeč přečíst nesmí, stránku proto načte služba (jen pro
 ## Záloha
 
 Nastavení (ozubené kolečko) umí export a import jednoho souboru JSON se všemi akcemi i PDF. Import jen doplní chybějící. Záloha obsahuje platné vstupenky, do repozitáře nepatří (hlídá to i `.gitignore`).
+
+## Počítadlo návštěv
+
+Číslo v zápatí drží stejná služba (`POST /hit`, `GET /count`), jen pro přihlášeného majitele. Otevření appky je 1 návštěva, obnovení stejné karty se nepočítá. Když služba neodpoví, počítadlo se neukáže.
 
 ## Testy
 

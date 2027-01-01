@@ -1,4 +1,4 @@
-// (c) 2026 KeCl v1.3
+// © 2027 KeCl · v1.4
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { Store } from '../src/index.js';
@@ -157,4 +157,12 @@ test('odkaz: vykreslení stránky prohlížečem', async () => {
   assert.deepEqual([got[0], got[1].url], ['pdf', 'https://t.example/1']);
   env.BROWSER = { quickAction: async () => new Response('', { status: 429 }) };
   assert.equal((await link()).status, 429);
+});
+
+test('počítadlo návštěv: jen pro přihlášené, data nechá být', async () => {
+  for (const [m, p] of [['POST', '/hit'], ['GET', '/count']]) assert.equal((await call(m, p)).status, 401);
+  const s = await login(), n = async (m, p) => (await (await call(m, p, { session: s })).json()).count;
+  await call('PUT', '/data', { session: s, body: { rev: 0, data } });
+  assert.deepEqual([await n('GET', '/count'), await n('POST', '/hit'), await n('POST', '/hit'), await n('GET', '/count')], [0, 1, 2, 2]);
+  assert.deepEqual(await (await call('GET', '/data', { session: s })).json(), { rev: 1, data });
 });

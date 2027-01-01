@@ -67,15 +67,16 @@
   .ticket .when { display: flex; justify-content: space-between; gap: 12px; }
   .ticket .when b { font-weight: 600; }
   .ticket .big { margin-top: 10px; font-size: 64px; line-height: .95; font-weight: 800; letter-spacing: -.03em; }
-  .ticket .big.sm { font-size: 44px; }
+  .ticket .big.sm { font-size: clamp(34px, 11.5vw, 44px); white-space: nowrap; }
+  .ticket .at { margin-top: 6px; font-size: 20px; font-weight: 700; }
   .ticket .name { margin-top: 10px; font-size: 25px; line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; }
   .ticket .stub { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 22px 18px; border-top: 2px dashed #fff; }
   .ticket .stub::before, .ticket .stub::after { content: ''; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
   .ticket .stub::before { left: -11px; } .ticket .stub::after { right: -11px; }
   .ticket .stub img { width: 64px; height: 64px; padding: 4px; border-radius: 8px; background: #fff; }
   .ticket .stub div { flex: 1; } .ticket .stub b { display: block; font-size: 18px; font-weight: 700; }
-  .row { display: flex; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); text-decoration: none; }
-  .row .day { width: 44px; flex: none; text-align: center; color: var(--mut); font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); text-decoration: none; }
+  .row .day { width: 58px; flex: none; text-align: center; white-space: nowrap; color: var(--mut); font-size: 13px; }
   .row .day b { display: block; color: var(--text); font-size: 24px; line-height: 1; font-weight: 800; }
   .row .mid { flex: 1; font-size: 14px; color: var(--mut); overflow-wrap: anywhere; }
   .row .mid b { display: block; color: var(--text); font-size: 17px; line-height: 1.25; }
@@ -86,6 +87,8 @@
   .drop { display: none; }
   .desk { display: none; }
   .foot { margin-top: 10px; text-align: center; font-size: 13px; color: var(--mut); }
+  .app-footer { white-space: nowrap; }
+  .eye { width: 15px; height: 15px; margin-right: 4px; vertical-align: -2.5px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .foot button { border: 0; background: none; padding: 8px 4px; text-decoration: underline; }
   .note { margin-bottom: 14px; padding: 12px 16px; border-radius: 14px; background: var(--soft); }
   .note button { border: 0; background: none; padding: 8px 0 4px; font-weight: 700; text-decoration: underline; display: block; }
@@ -150,7 +153,7 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
@@ -167,7 +170,7 @@ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const MON = ['led', 'úno', 'bře', 'dub', 'kvě', 'čvn', 'čvc', 'srp', 'zář', 'říj', 'lis', 'pro'];
 const DAY = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
 const parts = date => { const [y, m, d] = date.split('-').map(Number); return { y, m, d, wd: DAY[new Date(y, m - 1, d).getDay()] }; };
-const longDate = e => { const p = parts(e.date); return `${p.wd} ${p.d}. ${p.m}.${p.y === new Date().getFullYear() ? '' : ' ' + p.y}${e.time ? ` od ${e.time}` : ''}`; };
+const longDate = e => { const p = parts(e.date); return `${p.wd} ${p.d}. ${p.m}. ${p.y}${e.time ? ` od ${e.time}` : ''}`; };
 const count = n => `${n} ${n === 1 ? 'vstupenka' : n < 5 ? 'vstupenky' : 'vstupenek'}`;
 const stamp = old => Math.max(Date.now(), (old?.u || 0) + 1); // vždy novější než předchozí úprava, i když se liší hodiny zařízení
 const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
@@ -288,7 +291,7 @@ async function login(credential) {
     svc.session = (await api('POST', '/login', { credential })).session;
     svc.on = true; await saveSvc();
     navigator.storage?.persist?.().catch(() => {});
-    go(''); render();
+    go(''); render(); countVisit();
     await sync();
   } catch (e) { toast(e.message); }
 }
@@ -1035,12 +1038,25 @@ async function render() {
 
 const note = () => svc.session ? '' : `<div class="note">Přihlášení vypršelo. Uložené vstupenky otevřeš dál, změny se ale neukládají online.<button data-act="relogin">Přihlásit se znovu</button><div id="gbtn"></div></div>`;
 const footText = () => syncing ? 'Ukládám online…' : !svc.session ? 'Nepřihlášeno' : syncErr ? esc(syncErr) + (svc.dirty ? ' Změny se uloží později.' : '') : svc.lastSync ? 'Uloženo online' : '';
-const foot = () => `<div class="foot"><span id="st">${footText()}</span> <button data-act="logout">Odhlásit</button><div>(c) 2026 KeCl v${APP_VERSION}</div></div>`;
+// Počítadlo: otevření appky po přihlášení = 1 návštěva, obnovení stejné karty se nepočítá. Bez odpovědi služby zůstane skryté.
+let visits = null;
+const copy = () => `<footer class="app-footer">© 2027 KeCl · v${APP_VERSION}<span id="visits">${visitText()}</span></footer>`;
+const visitText = () => visits === null ? '' : ` · <svg class="eye" viewBox="0 0 24 24" role="img" aria-label="Počet návštěv"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>${visits.toLocaleString('cs-CZ')}`;
+async function countVisit() {
+  if (!svc.session || visits !== null) return;
+  try {
+    const seen = sessionStorage.getItem('vstupenky-visit'), { count } = await api(seen ? 'GET' : 'POST', seen ? '/count' : '/hit');
+    if (!Number.isInteger(count)) return;
+    sessionStorage.setItem('vstupenky-visit', '1'); visits = count;
+    const el = $('#visits'); if (el) el.innerHTML = visitText();
+  } catch { /* služba je nedostupná */ }
+}
+const foot = () => `<div class="foot"><span id="st">${footText()}</span> <button data-act="logout">Odhlásit</button>${copy()}</div>`;
 const refreshFoot = () => { const el = $('#st'); if (el) el.innerHTML = footText(); };
 
 function viewLogin() {
   app.className = '';
-  app.innerHTML = `<div class="head"><span class="grow"></span>${themeBtn()}${portalLink}</div><div class="login"><img src="icons/icon-192.png" alt=""><h1>Kefovy vstupenky</h1><p class="mut">Přihlas se svým Google účtem. Nikdo jiný se sem nedostane.</p><div id="gbtn"></div></div><div class="foot">(c) 2026 KeCl v${APP_VERSION}</div>`;
+  app.innerHTML = `<div class="head"><span class="grow"></span>${themeBtn()}${portalLink}</div><div class="login"><img src="icons/icon-192.png" alt=""><h1>Kefovy vstupenky</h1><p class="mut">Přihlas se svým Google účtem. Nikdo jiný se sem nedostane.</p><div id="gbtn"></div></div><div class="foot">${copy()}</div>`;
   googleButton();
 }
 function googleButton() {
@@ -1059,11 +1075,11 @@ async function viewHome(my) {
   if (my !== seq) return;
   const hero = heroes.map((e, i) => {
     const p = parts(e.date), isNow = e.date === today, days = Math.round((new Date(p.y, p.m - 1, p.d) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5);
-    return `<a class="ticket" href="#akce/${e.id}"><div class="top"><div class="when"><b>${isNow ? 'Dnes' : 'Nejbližší'}</b><span>${isNow ? until(e) : days === 1 ? 'zítra' : `za ${days} ${days < 5 ? 'dny' : 'dní'}`}</span></div>
-      <div class="big${isNow && e.time ? '' : ' sm'}">${isNow ? esc(e.time) || 'Dnes' : `${p.d}. ${p.m}.${e.time ? ` ${esc(e.time)}` : ''}`}</div><div class="name">${esc(e.title)}</div><div>${esc(e.place)}</div></div>
+    return `<a class="ticket" href="#akce/${e.id}"><div class="top"><div class="when"><b>${isNow ? `Dnes ${p.d}. ${p.m}. ${p.y}` : 'Nejbližší'}</b><span>${isNow ? until(e) : days === 1 ? 'zítra' : `za ${days} ${days < 5 ? 'dny' : 'dní'}`}</span></div>
+      <div class="big${isNow && e.time ? '' : ' sm'}">${isNow ? esc(e.time) || 'Dnes' : `${p.d}. ${p.m}. ${p.y}`}</div>${isNow ? '' : `<div class="at">${p.wd}${e.time ? ' ' + esc(e.time) : ''}</div>`}<div class="name">${esc(e.title)}</div><div>${esc(e.place)}</div></div>
       <div class="stub">${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : ''}<div><b>${e.tickets.length > 1 ? 'Ukázat vstupenky' : 'Ukázat vstupenku'}</b>${esc(seats(e))}</div><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></div></a>`;
   }).join('');
-  const row = e => { const p = parts(e.date), y = p.y === new Date().getFullYear() ? '' : ` ${p.y}`; return `<a class="row" href="#akce/${e.id}"><div class="day"><b>${p.d}</b>${MON[p.m - 1]}</div><div class="mid"><b>${esc(e.title)}</b>${esc([`${p.wd}${e.time ? ' ' + e.time : ''}`, e.place].filter(Boolean).join(', '))}${y}</div><div class="cnt">${e.tickets.length} ks</div></a>`; };
+  const row = e => { const p = parts(e.date); return `<a class="row" href="#akce/${e.id}"><div class="day"><b>${p.d}</b>${MON[p.m - 1]} ${p.y}</div><div class="mid"><b>${esc(e.title)}</b>${esc([`${p.wd.slice(0, 2)}${e.time ? ' ' + e.time : ''}`, e.place].filter(Boolean).join(', '))}</div><div class="cnt">${e.tickets.length} ks</div></a>`; };
   app.className = 'wide';
   app.innerHTML = `<div class="head"><img class="logo" src="icons/icon-192.png" alt=""><h1>Vstupenky</h1><a class="btn desk" href="#pridat">Přidat vstupenku</a>${gear}${themeBtn()}${portalLink}</div>${note()}
     <div class="cols"><div>${hero || `<div class="empty"><b>${all.length ? 'Nic tě nečeká' : 'Zatím tu nic není'}</b>${all.length ? 'Až koupíš další vstupenku, přidej ji sem.' : 'Přidej první vstupenku jako PDF, obrázek nebo odkaz.'}</div>`}
@@ -1273,7 +1289,7 @@ setInterval(() => { theme(); if ($('.ticket') && !document.hidden) render(); }, 
   const fix = events.map(e => !e.del && e.place && cinemaPlace(e.place) !== e.place ? { ...e, place: cinemaPlace(e.place), u: stamp(e) } : e);
   if (svc.on && fix.some((e, i) => e !== events[i])) { events = fix; svc.dirty = true; await put('kv', 'events', events); await saveSvc(); }
   await render();
-  if (svc.on) sync().catch(() => {});
+  if (svc.on) { sync().catch(() => {}); countVisit(); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
 })().catch(e => { app.innerHTML = `<p class="err">Appku se nepodařilo spustit: ${esc(e.message)}</p>`; });
 </script>
