@@ -43,8 +43,9 @@
   .grow { flex: 1; min-height: 20px; }
   .head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
   .head h1 { flex: 1; }
-  .home { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--soft); }
-  @media (max-width: 400px) { .head { gap: 10px; } .head h1 { font-size: 26px; } }
+  .logo, .portal { flex: none; width: 44px; height: 44px; border-radius: 12px; }
+  .portal img { display: block; width: 44px; height: 44px; border-radius: 12px; }
+  @media (max-width: 400px) { .head { gap: 10px; } }
   .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .txt { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 600; text-decoration: none; }
   .btn { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 54px; padding: 8px 20px; border-radius: 16px; border: 1px solid var(--btn); background: var(--btn); color: var(--btnt); font-size: 17px; font-weight: 700; text-decoration: none; }
@@ -54,8 +55,7 @@
   .acts { display: flex; gap: 10px; }
 
   /* === THEME TOGGLE (jedno tlačítko, cykluje Auto → Den → Noc) === */
-  .theme-toggle { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--soft); font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .theme-toggle span { color: var(--mut); font-weight: 500; }
+  .theme-toggle { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--soft); }
   .theme-toggle[data-mode="day"] { background: #fff7d6; color: #5a4400; border-color: #e8d27a; }
   .theme-toggle[data-mode="night"] { background: #1d2128; color: #e8eaed; border-color: #3a4150; }
 
@@ -143,11 +143,12 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.1';
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
 const PORTAL_URL = 'https://kladivoun.github.io/portal/';
+const portalLink = `<a class="portal" href="${PORTAL_URL}" title="Kefův portál"><img src="icons/portal.png" alt="Kefův portál"></a>`;
 const KEEP_DAYS = 30; // proběhlé akce starší než toto se do zařízení stahují až po otevření
 
 const $ = s => document.querySelector(s);
@@ -490,7 +491,7 @@ const refreshFoot = () => { const el = $('#st'); if (el) el.innerHTML = footText
 
 function viewLogin() {
   app.className = '';
-  app.innerHTML = `<div class="head"><span class="grow"></span>${themeBtn()}</div><div class="login"><img src="icons/icon-192.png" alt=""><h1>Kefovy vstupenky</h1><p class="mut">Přihlas se svým Google účtem. Nikdo jiný se sem nedostane.</p><div id="gbtn"></div></div><div class="foot">(c) 2026 KeCl v${APP_VERSION}</div>`;
+  app.innerHTML = `<div class="head"><span class="grow"></span>${themeBtn()}${portalLink}</div><div class="login"><img src="icons/icon-192.png" alt=""><h1>Kefovy vstupenky</h1><p class="mut">Přihlas se svým Google účtem. Nikdo jiný se sem nedostane.</p><div id="gbtn"></div></div><div class="foot">(c) 2026 KeCl v${APP_VERSION}</div>`;
   googleButton();
 }
 function googleButton() {
@@ -515,7 +516,7 @@ async function viewHome(my) {
   }).join('');
   const row = e => { const p = parts(e.date), y = p.y === new Date().getFullYear() ? '' : ` ${p.y}`; return `<a class="row" href="#akce/${e.id}"><div class="day"><b>${p.d}</b>${MON[p.m - 1]}</div><div class="mid"><b>${esc(e.title)}</b>${esc([`${p.wd}${e.time ? ' ' + e.time : ''}`, e.place].filter(Boolean).join(', '))}${y}</div><div class="cnt">${e.tickets.length} ks</div></a>`; };
   app.className = 'wide';
-  app.innerHTML = `<div class="head"><a class="home" href="${PORTAL_URL}" aria-label="Zpět do Kefova portálu" title="Kefův portál"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg></a><h1>Vstupenky</h1><a class="btn desk" href="#pridat">Přidat vstupenku</a>${themeBtn()}</div>${note()}
+  app.innerHTML = `<div class="head"><img class="logo" src="icons/icon-192.png" alt=""><h1>Vstupenky</h1><a class="btn desk" href="#pridat">Přidat vstupenku</a>${themeBtn()}${portalLink}</div>${note()}
     <div class="cols"><div>${hero || `<div class="empty"><b>${all.length ? 'Nic tě nečeká' : 'Zatím tu nic není'}</b>${all.length ? 'Až koupíš další vstupenku, přidej ji sem.' : 'Přidej první vstupenku jako PDF, obrázek nebo odkaz.'}</div>`}
     <button class="drop" data-act="pick"><b>Přetáhni sem PDF</b>nebo klikni a vyber soubor</button></div>
     <div>${next.length ? `<h2>Nadcházející</h2>${next.map(row).join('')}` : ''}
@@ -661,11 +662,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || !sv
 let mode = 'auto';
 const isDay = () => { const h = new Date().getHours(); return h >= 6 && h < 19; };
 const ICON = { auto: '<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 0 0 13z"/>', day: '<circle cx="8" cy="8" r="3.5"/><path d="M8 0v2M8 14v2M0 8h2M14 8h2M2.3 2.3l1.5 1.5M12.2 12.2l1.5 1.5M2.3 13.7l1.5-1.5M12.2 3.8l1.5-1.5" stroke="currentColor" stroke-width="1.5"/>', night: '<path d="M6 1a7 7 0 1 0 9 9A6 6 0 0 1 6 1z"/>' };
-const themeInner = () => `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">${ICON[mode]}</svg>${{ auto: 'Auto', day: 'Den', night: 'Noc' }[mode]}${mode === 'auto' ? ` <span>(${isDay() ? 'den' : 'noc'})</span>` : ''}`;
-const themeBtn = () => `<button class="theme-toggle" data-act="theme" data-mode="${mode}" aria-label="Přepnout režim zobrazení" title="Auto → Den → Noc">${themeInner()}</button>`;
+const themeInner = () => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="currentColor">${ICON[mode]}</svg>`;
+// V tlačítku je jen ikonka, slovy režim říká popisek
+const themeLabel = () => `Režim zobrazení: ${{ auto: `Auto (${isDay() ? 'den' : 'noc'})`, day: 'Den', night: 'Noc' }[mode]}`;
+const themeBtn = () => `<button class="theme-toggle" data-act="theme" data-mode="${mode}" aria-label="${themeLabel()}" title="${themeLabel()}">${themeInner()}</button>`;
 function theme() {
   document.documentElement.setAttribute('data-theme', mode === 'day' || (mode === 'auto' && isDay()) ? 'light' : 'dark');
-  const b = $('.theme-toggle'); if (b) { b.dataset.mode = mode; b.innerHTML = themeInner(); }
+  const b = $('.theme-toggle'); if (b) { b.dataset.mode = mode; b.innerHTML = themeInner(); b.title = themeLabel(); b.setAttribute('aria-label', b.title); }
 }
 setInterval(() => { theme(); if ($('.ticket') && !document.hidden) render(); }, 60000);
 
