@@ -1,0 +1,28 @@
+# Kefovy vstupenky
+
+(c) 2026 KeCl v1.0
+
+Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
+
+**Repozitář je veřejný: vstupenky, e-maily ani hesla sem nikdy nedávat.** Vstupenky leží jen v úložišti služby na Cloudflare a v přihlášených zařízeních.
+
+- `index.html`: aktuální verze appky, na webu `https://kladivoun.github.io/vstupenky/`
+- `Archiv/`: všechny verze. Starší verzi obnovíš zkopírováním zpět do `index.html` (v podadresáři samostatně neběží, chybí jí `lib/`)
+- `sw.js`: otevírání bez signálu. S novou verzí appky je potřeba zvýšit i číslo v `CACHE`
+- `lib/`: knihovny pdf.js 4.10.38, pdf-lib 1.17.1, jsQR 1.4.0 a písmo Archivo
+- `worker/`: služba s Google přihlášením a úložištěm
+
+## Zapnutí služby (jednou)
+
+1. V [Cloudflare](https://dash.cloudflare.com/) otevři **Workers & Pages → Create application → GitHub** a vyber repozitář `vstupenky`.
+2. Název musí být přesně `kefa-vstupenky-auth`, kořenový adresář (root directory) `worker`, větev `main`. Pak **Save and Deploy**. Úložiště se založí samo.
+3. Ve službě otevři **Settings → Runtime variables and secrets** (ne sekci v části **Builds**), přidej `ALLOWED_EMAIL` s Google účtem, který smí ke vstupenkám, zaškrtni **Secret** a dej **Deploy**.
+4. V **Settings → Build → Build watch paths** nastav `worker/*`.
+
+Kontrola: `https://kefa-vstupenky-auth.kefalin.workers.dev/data` musí bez přihlášení odpovědět „Chybí přihlášení.“
+
+Google Client ID je společné s Předplatnými a Sumarizátorem, v Google se nic nenastavuje.
+
+## Testy
+
+`cd worker && npm test`
