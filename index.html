@@ -148,7 +148,7 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
@@ -610,16 +610,19 @@ async function makePdf(ev, t) {
 /* ═══ GMAIL ═══
    Jen čtení a jen po povolení. Maily se čtou v prohlížeči a nikam neodcházejí,
    uloží se pouze vybrané vstupenky. Přístup platí hodinu a drží se jen v paměti stránky. */
-const MAIL_DAYS = 400, MAIL_MAX = 200;
+const MAIL_DAYS = 400, MAIL_MAX = 200, NEW_DAYS = 60;
 const SELLERS = 'ticketportal goout ticketmaster ticketstream ticketpro eventim smsticket cinemacity cinestar premierecinemas enigoo nfctron boomevents simpleticket ticketlive tootoot'.split(' ');
 const WORDS = 'vstupenka vstupenky vstupenek vstupenku ticket tickets eticket e-ticket'.split(' ');
 const MAIL_Q = [
   `newer_than:${MAIL_DAYS}d -in:chats has:attachment filename:pdf {${[...WORDS, ...SELLERS.map(x => 'from:' + x)].join(' ')}}`,
-  `newer_than:${MAIL_DAYS}d -in:chats -category:promotions -filename:pdf {${SELLERS.map(x => 'from:' + x).join(' ')}} {${WORDS.join(' ')}}`];
+  `newer_than:${MAIL_DAYS}d -in:chats -category:promotions -filename:pdf {from:me ${SELLERS.map(x => 'from:' + x).join(' ')}} {${WORDS.join(' ')}}`];
+// Novější mail s přílohou se bere i bez slova vstupenka (třeba přeposlaný sám sobě). Rozhodne až obsah přílohy.
+const FILES_Q = '-in:chats has:attachment {filename:pdf filename:png filename:jpg filename:jpeg filename:pkpass}';
+const MAIL_ANY = [`newer_than:${NEW_DAYS}d ${FILES_Q}`, `newer_than:${MAIL_DAYS}d from:me to:me ${FILES_Q}`];
 const NOT_TICKET = /faktur|invoice|receipt|[uú][cč]tenk|da[nň]ov|podm[ií]nk|\bvop\b|gdpr|reklama[cč]/i;
 let gtoken = null, mail = null; // mail = {status, items, info, past}
-function gmailAccess() {
-  if (gtoken?.until > Date.now()) return Promise.resolve();
+function gmailAccess(other) {
+  if (!other && gtoken?.until > Date.now()) return Promise.resolve();
   const scope = 'https://www.googleapis.com/auth/gmail.readonly';
   return new Promise((ok, fail) => google.accounts.oauth2.initTokenClient({
     client_id: GOOGLE_CLIENT_ID, scope,
@@ -628,7 +631,7 @@ function gmailAccess() {
       gtoken = { value: r.access_token, until: Date.now() + (r.expires_in - 60) * 1000 }; ok();
     },
     error_callback: e => fail(new Error(e?.type === 'popup_failed_to_open' ? 'Prohlížeč zablokoval okno Googlu.' : 'Okno Googlu se zavřelo bez povolení.'))
-  }).requestAccessToken());
+  }).requestAccessToken(other ? { prompt: 'select_account' } : undefined));
 }
 async function gmail(path, retry = 2) {
   let r;
@@ -644,13 +647,32 @@ const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), 
 async function pool(list, run) { let i = 0; await Promise.all(Array.from({ length: 5 }, async () => { while (i < list.length) await run(list[i++]); })); }
 const header = (p, n) => p.headers?.find(h => h.name.toLowerCase() === n)?.value || '';
 function mailParts(m) {
-  const out = { pdf: [], html: '', plain: '' };
+  const out = { pdf: [], other: [], html: '', plain: '' };
   (function walk(p) {
     if (/\.pdf$/i.test(p.filename || '') || (p.mimeType === 'application/pdf' && p.body?.attachmentId)) out.pdf.push({ name: p.filename || 'vstupenka.pdf', id: p.body?.attachmentId, data: p.body?.data, size: p.body?.size || 0 });
-    else if (!p.filename && p.body?.data) { const k = p.mimeType === 'text/html' ? 'html' : p.mimeType === 'text/plain' ? 'plain' : ''; if (k && !out[k]) out[k] = new TextDecoder(header(p, 'content-type').match(/charset="?([\w-]+)/i)?.[1] || 'utf-8').decode(b64(p.body.data)); }
+    else if (/\.(png|jpe?g|heic|pkpass)$/i.test(p.filename || '')) { // obrázky vložené do vzhledu mailu (loga) mají Content-ID
+      if (/\.pkpass$/i.test(p.filename) || (p.body?.size > 15000 && (/^attachment/i.test(header(p, 'content-disposition')) || !header(p, 'content-id')))) out.other.push({ name: p.filename, id: p.body?.attachmentId, data: p.body?.data, size: p.body?.size || 0 });
+    } else if (!p.filename && p.body?.data) { const k = p.mimeType === 'text/html' ? 'html' : p.mimeType === 'text/plain' ? 'plain' : ''; if (k && !out[k]) out[k] = new TextDecoder(header(p, 'content-type').match(/charset="?([\w-]+)/i)?.[1] || 'utf-8').decode(b64(p.body.data)); }
     p.parts?.forEach(walk);
   })(m.payload);
   return out;
+}
+// Proč příloha nevypadá jako vstupenka; prázdný text = vypadá. Platební QR na fakturách se nepočítá.
+async function notTicket(buf, img) {
+  const real = c => findCodes(c).some(q => !/^(SPD|SID|BCD)\b/.test(q.text));
+  if (img) {
+    const im = await createImageBitmap(new Blob([buf])), k = Math.min(1, 2000 / Math.max(im.width, im.height));
+    return real(scaled(im, im.width * k, im.height * k)) ? '' : 'na obrázku není QR kód';
+  }
+  const pdf = await openPdf(buf);
+  try {
+    let text = '', code = false;
+    for (let n = 1; n <= Math.min(pdf.numPages, 2); n++) text += (await textLines(await pdf.getPage(n))).map(l => l.t).join('\n') + '\n';
+    if (/vstupenk|e-?ticket|\bticket/i.test(text) && eventDate(text)) return '';
+    if (/faktura|daňový doklad|datum splatnosti|variabilní symbol|invoice/i.test(text)) return 'vypadá jako faktura';
+    for (let n = 1; n <= Math.min(pdf.numPages, 2) && !code; n++) code = real(await drawPage(await pdf.getPage(n), 1600));
+    return code ? '' : 'není v ní QR kód ani slovo vstupenka';
+  } finally { pdf.destroy(); }
 }
 async function pdfFields(buf, title) {
   const pdf = await openPdf(buf);
@@ -667,45 +689,50 @@ function linkFields(parts, subject) {
   return d && { title: subject, date: d.iso, time: d.time, place: '', url: safeUrl(a.href) };
 }
 const mailStatus = t => { mail.status = t; const el = $('#ms'); if (el) el.textContent = t; };
-async function scanGmail() {
-  const my = mail = { status: 'Čekám na povolení v okně Googlu…', items: null, past: false };
-  const access = window.google?.accounts?.oauth2 ? gmailAccess() : loadGoogle().then(gmailAccess); // okno se musí otevřít hned z klepnutí
+// find = hledání konkrétního mailu podle slov, bez dalších podmínek
+async function scanGmail(find = '', other = false) {
+  const my = mail = { status: 'Čekám na povolení v okně Googlu…', items: null, past: false, find };
+  const access = window.google?.accounts?.oauth2 ? gmailAccess(other) : loadGoogle().then(() => gmailAccess(other)); // okno se musí otevřít hned z klepnutí
   access.catch(() => {}); render();
   try {
     await access;
     if (mail !== my) return;
     mailStatus('Hledám maily se vstupenkami…');
-    const ids = new Set();
-    for (const q of MAIL_Q) for (let page = '', n = 0; n < MAIL_MAX;) {
+    my.box = (await gmail('profile')).emailAddress || '';
+    const ids = new Map(); // id → stačí přítomnost ve výsledku, nebo se musí posoudit obsah
+    for (const q of find ? [`newer_than:${MAIL_DAYS}d -in:chats ${find}`] : [...MAIL_Q, ...MAIL_ANY]) for (let page = '', n = 0; n < MAIL_MAX;) {
       const r = await gmail(`messages?maxResults=100&q=${encodeURIComponent(q)}${page && '&pageToken=' + page}`);
-      r.messages?.forEach(x => ids.add(x.id)); n += 100; if (!(page = r.nextPageToken || '')) break;
+      r.messages?.forEach(x => ids.has(x.id) || ids.set(x.id, !MAIL_ANY.includes(q))); n += 100; if (!(page = r.nextPageToken || '')) break;
     }
     const today = iso(new Date()), saved = new Set(live().flatMap(e => e.tickets.map(t => t.m)).filter(Boolean)), items = [];
     let done = 0, bad = 0, have_ = 0;
-    await pool([...ids], async id => {
+    await pool([...ids.keys()], async id => {
       if (mail !== my) return;
       const m = await gmail(`messages/${id}?format=full`), parts = mailParts(m), subject = header(m.payload, 'subject') || 'Vstupenka';
       const from = header(m.payload, 'from').replace(/<.*>/, '').replace(/"/g, '').trim() || header(m.payload, 'from');
       const base = { from, sent: +m.internalDate };
-      for (const p of parts.pdf) {
-        const key = `${id}:${p.name}`;
-        if (NOT_TICKET.test(p.name) || p.size > 10e6) continue;
+      for (const p of [...parts.pdf, ...(find || !ids.get(id) ? parts.other : [])]) {
+        const key = `${id}:${p.name}`, img = !parts.pdf.includes(p), no = skip => items.push({ ...base, key, name: p.name, title: subject, date: '', time: '', place: '', skip });
         if (saved.has(key)) { have_++; continue; }
+        if (p.size > 13.5e6) { no('je větší než 10 MB'); continue; }
+        if (/\.pkpass$/i.test(p.name)) { no('vstupenku pro Apple Wallet neumím přečíst'); continue; }
+        if (/\.heic$/i.test(p.name)) { no('formát HEIC neumím přečíst'); continue; }
         try {
           const buf = b64(p.data || (await gmail(`messages/${id}/attachments/${p.id}`)).data).buffer;
-          items.push({ ...base, key, name: p.name, buf, ...await pdfFields(buf, subject) });
-        } catch (e) { if (!gtoken) throw e; console.warn(p.name, e); bad++; }
+          const skip = find ? '' : NOT_TICKET.test(p.name) ? 'podle názvu to není vstupenka' : ids.get(id) ? '' : await notTicket(buf, img);
+          items.push({ ...base, key, name: p.name, buf, skip, ...(img ? { title: subject, date: '', time: '', place: '' } : await pdfFields(buf, subject)) });
+        } catch (e) { if (!gtoken) throw e; console.warn(p.name, e); bad++; no('nejde přečíst'); }
       }
       if (!parts.pdf.length && parts.html) { const f = linkFields(parts, subject), key = id + ':odkaz'; if (f) saved.has(key) ? have_++ : items.push({ ...base, key, name: '', ...f }); }
       mailStatus(`Čtu maily ${++done} z ${ids.size}…`);
     });
     if (mail !== my) return;
     const known = new Set(live().map(e => e.date + e.title.toLowerCase()));
-    for (const x of items) { x.old = !!x.date && x.date < today; x.known = known.has(x.date + x.title.toLowerCase()); x.on = !x.old && !x.known && !!x.date && !!x.buf; }
+    for (const x of items) { x.past = !!x.date && x.date < today; x.old = x.past && Date.now() - x.sent > 14 * 864e5; /* u čerstvého mailu může být datum špatně přečtené */ x.known = known.has(x.date + x.title.toLowerCase()); x.on = !x.skip && !x.past && !x.known && !!x.date && !!x.buf; }
     items.sort((a, b) => a.old - b.old || (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.old ? -1 : 1) * (a.date + a.time).localeCompare(b.date + b.time));
     mail.items = items; mail.status = '';
-    mail.info = [`Prošel jsem maily za posledních 13 měsíců (${ids.size}).`, have_ && `Už uložené vynechávám: ${have_}.`, bad && `Nepřečtených PDF: ${bad}.`].filter(Boolean).join(' ');
-  } catch (e) { if (mail === my) { mail = { status: '', items: null, error: e.message }; } }
+    mail.info = [`Schránka ${my.box}.`, find ? `Maily se slovy „${find}“: ${ids.size}.` : `Prošel jsem maily za posledních 13 měsíců (${ids.size}).`, have_ && `Už uložené vynechávám: ${have_}.`, bad && `Nepřečtených PDF: ${bad}.`].filter(Boolean).join(' ');
+  } catch (e) { if (mail === my) { mail = { status: '', items: null, error: e.message, find }; } }
   if (/^#pridat/.test(location.hash) && tabAdd === 'gmail' && !draft) render();
 }
 async function importMail() {
@@ -715,13 +742,16 @@ async function importMail() {
   mail = null; await importFiles(files, false);
 }
 function mailView() {
-  if (!mail || mail.error) return `<button class="pick" data-act="gmail"><b>Prohledat Gmail</b>Najdu vstupenky v mailech a ty vybereš, které uložit</button>${mail?.error ? `<p class="err" style="margin-top: 12px">${esc(mail.error)}</p>` : ''}<p class="mut" style="margin-top: 12px">Google se zeptá na povolení číst maily. Čtou se jen v tomto zařízení, nikam se neposílají.</p>`;
+  const ask = `<form id="mq" autocomplete="off" style="flex: none; margin-top: 18px"><label>Najít konkrétní mail<input name="q" value="${esc(mail?.find || '')}" required placeholder="Třeba název akce"></label><button class="btn line" style="flex: none">Hledat</button></form>`;
+  if (!mail || mail.error) return `<button class="pick" data-act="gmail"><b>Prohledat Gmail</b>Najdu vstupenky v mailech a ty vybereš, které uložit</button>${mail?.error ? `<p class="err" style="margin-top: 12px">${esc(mail.error)}</p>` : ''}<p class="mut" style="margin-top: 12px">Google se zeptá na povolení číst maily. Čtou se jen v tomto zařízení, nikam se neposílají.</p>${ask}`;
   if (!mail.items) return `<button class="pick" disabled><b id="ms">${esc(mail.status)}</b></button>`;
-  const now = mail.items.filter(x => !x.old), old = mail.items.filter(x => x.old), n = mail.items.filter(x => x.on).length;
+  const now = mail.items.filter(x => !x.old && !x.skip), old = mail.items.filter(x => x.old && !x.skip), out = mail.items.filter(x => x.skip), n = mail.items.filter(x => x.on).length;
   const item = x => { const i = mail.items.indexOf(x), p = x.date && parts(x.date), sub = [p ? `${p.wd} ${p.d}. ${p.m}. ${p.y}${x.time ? ' ' + x.time : ''}` : 'datum nenalezeno', x.place].filter(Boolean).join(', ');
-    return `<div class="mail"><label for="m${i}"><b>${esc(x.title)}</b><span>${esc(sub)}</span><span>${esc([x.from, x.name].filter(Boolean).join(', '))}${x.known ? '. Stejnou akci už máš uloženou.' : ''}</span></label>${x.buf ? `<input type="checkbox" id="m${i}" data-act="mpick" data-i="${i}" ${x.on ? 'checked' : ''}>` : `<button id="m${i}" class="txt" data-act="mlink" data-i="${i}">Uložit odkaz</button>`}</div>`; };
+    return `<div class="mail"><label for="m${i}"><b>${esc(x.title)}</b><span>${esc(sub)}</span><span>${esc([x.from, x.name].filter(Boolean).join(', '))}${x.known ? '. Stejnou akci už máš uloženou.' : ''}${x.past && !x.old ? '. Datum už proběhlo, zkontroluj ho.' : ''}</span>${x.skip ? `<span>Vynecháno: ${esc(x.skip)}</span>` : ''}</label>${!x.buf && !x.url ? '' : x.buf ? `<input type="checkbox" id="m${i}" data-act="mpick" data-i="${i}" ${x.on ? 'checked' : ''}>` : `<button id="m${i}" class="txt" data-act="mlink" data-i="${i}">Uložit odkaz</button>`}</div>`; };
   return `<p class="mut">${esc(mail.info)}</p>${now.length ? `<div style="margin-top: 12px">${now.map(item).join('')}</div>` : '<div class="empty" style="margin: 14px 0"><b>Žádná nová vstupenka</b>Na nadcházející akce jsem v mailech nic dalšího nenašel.</div>'}
     ${old.length ? `<button class="more" data-act="mpast" aria-expanded="${mail.past}"><span>Proběhlé akce</span><span>${old.length}</span></button>${mail.past ? old.map(item).join('') : ''}` : ''}
+    ${out.length ? `<button class="more" data-act="mout" aria-expanded="${!!mail.out}"><span>Vynechané přílohy</span><span>${out.length}</span></button>${mail.out ? out.map(item).join('') : ''}` : ''}
+    ${ask}<button class="txt" data-act="mbox" style="align-self: flex-start; margin: 12px 0">Hledat v jiné schránce</button>
     <div class="grow"></div><div class="acts"><button class="btn line" data-act="gmail">Hledat znovu</button><button class="btn" id="mgo" data-act="mgo" ${n ? '' : 'disabled'}>Přidat (${n})</button></div>`;
 }
 
@@ -917,7 +947,7 @@ const acts = {
     const m = tabAdd = b.dataset.m; drafts = [];
     draft = m === 'link' ? linkDraft() : null; render();
   },
-  gmail: scanGmail, mgo: importMail,
+  gmail() { scanGmail(); }, mbox() { scanGmail('', true); }, mout() { mail.out = !mail.out; render(); }, mgo: importMail,
   mpick(b) { mail.items[+b.dataset.i].on = b.checked; const n = mail.items.filter(x => x.on).length, go = $('#mgo'); go.textContent = `Přidat (${n})`; go.disabled = !n; },
   mpast() { mail.past = !mail.past; render(); },
   mlink(b) { const x = mail.items[+b.dataset.i]; tabAdd = 'link'; draft = linkDraft(); Object.assign(draft.ev, { title: x.title, date: x.date, time: x.time }); Object.assign(draft.ev.tickets[0], { url: x.url, m: x.key }); render(); scrollTo(0, 0); loadLink(); },
@@ -932,7 +962,7 @@ const acts = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) acts[b.dataset.act](b); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') acts.close(); });
-document.addEventListener('submit', e => { e.preventDefault(); const b = e.target.querySelector('button:not([type])'); if (b.disabled) return; b.disabled = true; save().catch(x => toast(x.message)).finally(() => { b.disabled = false; }); });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'mq') { const q = e.target.elements.q.value.trim(); if (q) scanGmail(q); return; } const b = e.target.querySelector('button:not([type])'); if (b.disabled) return; b.disabled = true; save().catch(x => toast(x.message)).finally(() => { b.disabled = false; }); });
 $('#file').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) importFiles(l, attachNext); });
 for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => {
   if (!svc.on || !e.dataTransfer?.types.includes('Files')) return;
