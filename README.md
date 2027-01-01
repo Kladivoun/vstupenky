@@ -1,6 +1,6 @@
 # Kefovy vstupenky
 
-(c) 2026 KeCl v1.1
+(c) 2026 KeCl v1.2
 
 Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
 
@@ -22,6 +22,10 @@ Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře d
 Kontrola: `https://kefa-vstupenky-auth.kefalin.workers.dev/data` musí bez přihlášení odpovědět „Chybí přihlášení.“
 
 Google Client ID je společné s Předplatnými a Sumarizátorem, v Google se nic nenastavuje.
+
+## Gmail (záložka Gmail v přidání vstupenky)
+
+Používá stejný Google projekt a stejné oprávnění `gmail.readonly` jako Předplatná. Pokud tam hledání v Gmailu funguje, není potřeba nic nastavovat, jinak postupuj podle [návodu Předplatných](https://github.com/Kladivoun/predplatna/blob/main/worker/README.md), část 3.
 
 ## Testy
 

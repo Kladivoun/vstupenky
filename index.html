@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/ https://kefa-vstupenky-auth.kefalin.workers.dev http://localhost:8788; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://gmail.googleapis.com https://kefa-vstupenky-auth.kefalin.workers.dev http://localhost:8788; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Kefovy vstupenky</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -129,6 +129,10 @@
   .who .rm { flex: none; min-height: 44px; border: 0; background: none; color: var(--err); font-weight: 600; padding: 0; }
   .pick { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 190px; padding: 20px; border-radius: 20px; border: 2px dashed var(--field); background: var(--soft); color: var(--mut); }
   .pick b { color: var(--text); font-size: 20px; }
+  .mail { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .mail label { flex: 1; font-weight: 400; overflow-wrap: anywhere; } .mail label b { display: block; font-size: 17px; line-height: 1.25; } .mail label span { display: block; color: var(--mut); font-size: 14px; }
+  .mail input { flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--red); }
+  .mail .txt { flex: none; text-decoration: underline; font-size: 15px; }
   .login { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
   .login img { width: 108px; border-radius: 24px; }
   #gbtn { min-height: 44px; color-scheme: light; }
@@ -143,7 +147,7 @@
 <script src="lib/jsQR.js" defer></script>
 <script src="lib/pdf-lib.min.js" defer></script>
 <script>
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const LOCAL = location.hostname === 'localhost';
 const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
 const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
@@ -364,13 +368,30 @@ async function textLines(page) {
   }
   return rows.sort((a, b) => b.y - a.y).map(r => ({ h: r.h, t: r.items.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str.trim()).join(' ').replace(/\s+/g, ' ') }));
 }
+const MONTHS = [/^(led|jan)/, /^(úno|feb)/, /^(bře|mar)/, /^(dub|apr)/, /^(kvě|may)/, /^(červn|čer|jun)/, /^(červen?c|čvc|jul)/, /^(srp|aug)/, /^(zář|sep)/, /^(říj|oct)/, /^(lis|nov)/, /^(pro|dec)/];
+const monthNo = w => { w = w.toLowerCase(); return /^(červenc|čvc)/.test(w) ? 7 : MONTHS.findIndex(re => re.test(w)) + 1; };
+// Na vstupence bývá i datum nákupu. Přednost má datum s časem a z nich nejbližší budoucí.
+function eventDate(all) {
+  const out = [], add = (m, y, mo, d) => {
+    y = +y; mo = +mo; d = +d;
+    if (!mo || mo > 12 || !d || d > new Date(y, mo, 0).getDate()) return;
+    const t = all.slice(m.index + m[0].length, m.index + m[0].length + 40).match(/^[^\d]{0,25}?(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)\b(?!\.?\s?20\d\d)/);
+    out.push({ raw: m[0], iso: `${y}-${pad(mo)}-${pad(d)}`, time: t ? `${pad(t[1])}:${t[2]}` : '' });
+  };
+  for (const m of all.matchAll(/\b(\d{1,2})\s?[./]\s?(\d{1,2})\s?[./]\s?(20\d\d)/g)) add(m, m[3], m[2], m[1]);
+  for (const m of all.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)/g)) add(m, m[1], m[2], m[3]);
+  for (const m of all.matchAll(/\b(\d{1,2})\.?\s(\p{L}{3,10})\.?,?\s(20\d\d)/gu)) add(m, m[3], monthNo(m[2]), m[1]);
+  for (const m of all.matchAll(/(?<!\p{L})(\p{L}{3,9})\.?\s(\d{1,2}),\s(20\d\d)/gu)) add(m, m[3], monthNo(m[1]), m[2]);
+  const timed = out.filter(x => x.time), pool = (timed.length ? timed : out).sort((a, b) => a.iso < b.iso ? -1 : 1), today = iso(new Date());
+  const best = pool.find(x => x.iso > today) || pool.find(x => x.iso === today) || pool.at(-1);
+  if (best && !best.time) best.time = (all.match(/(?:začátek|start|od|v|ve|at)\s*:?\s*([01]?\d|2[0-3]):([0-5]\d)\b/i) || []).slice(1).map(pad).join(':');
+  return best;
+}
 function parse(lines, fileName) {
   const L = lines.map(l => l.t), all = L.join('\n'), f = { title: '', date: '', time: '', place: '', row: '', seat: '', sector: '' };
-  const d = all.match(/\b(\d{1,2})\.\s?(\d{1,2})\.\s?(20\d\d)/) || [], en = all.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/);
-  if (d[3] && +d[2] <= 12 && +d[1] <= 31) f.date = `${d[3]}-${pad(d[2])}-${pad(d[1])}`; else if (en) f.date = en[0];
-  const tail = d[0] ? all.slice(d.index + d[0].length, d.index + d[0].length + 60) : all, t = tail.match(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/);
-  if (t) f.time = `${pad(t[1])}:${t[2]}`;
-  const at = L.findIndex(l => d[0] && l.includes(d[0]));
+  const d = eventDate(all);
+  if (d) { f.date = d.iso; f.time = d.time; }
+  const at = L.findIndex(l => d && l.includes(d.raw));
   const pick = re => (all.match(re)?.[1] || '').trim();
   f.row = pick(/(?:^|\s)řada\s*:?\s*([\p{L}\d]{1,4})(?=\s|,|$)/imu); f.seat = pick(/(?:^|\s)(?:místo|sedadlo)\s*:?\s*(\d{1,4})(?=\s|,|$)/imu);
   f.sector = pick(/(?:^|\s)sektor\s*:?\s*([^\n,]{1,30})/im);
@@ -406,7 +427,7 @@ async function readFile(f) {
     const pdf = await openPdf(buf), pages = [];
     for (let n = 1; n <= Math.min(pdf.numPages, 30); n++) {
       const page = await pdf.getPage(n), c = await drawPage(page, 1600);
-      pages.push({ n, page, c, codes: findCodes(c), fields: parse(await textLines(page), f.name) });
+      pages.push({ n, page, c, codes: findCodes(c), fields: parse(await textLines(page), f.hint?.title || f.name) });
     }
     const tick = pages.filter(p => p.codes.length), use = tick.length ? tick : pages.slice(0, 1);
     for (const p of use) {
@@ -430,10 +451,11 @@ async function readFile(f) {
 
 /* ═══ ROZPRACOVANÉ PŘIDÁNÍ ═══ */
 // draft = {mode:'pdf'|'link', name, ev, id?}; drafts = fronta, když soubory patří k různým akcím
-let draft = null, drafts = [], working = '';
+let draft = null, drafts = [], working = '', tabAdd = 'pdf';
 const draftFiles = () => new Set([draft, ...drafts].filter(Boolean).flatMap(d => filesOf(d.ev)));
 const busy = () => /^#(pridat|upravit)/.test(location.hash) || !!$('.full');
 const blank = () => ({ title: '', date: '', time: '', place: '', note: '', tickets: [] });
+const linkDraft = () => ({ mode: 'link', ev: { ...blank(), tickets: [{ id: uid(), who: 'Já', row: '', seat: '', sector: '', file: '', code: '', page: 1, h: '', url: '' }] } });
 async function importFiles(list, attach) {
   working = 'Čtu vstupenky…'; if (!attach) { draft = null; go('pridat'); } render();
   const groups = new Map(); let dup = 0; const errs = [];
@@ -447,7 +469,7 @@ async function importFiles(list, attach) {
         const key = [r.title, r.date, r.time].join('|');
         if (!groups.has(key)) groups.set(key, { mode: 'pdf', names: new Set(), ev: { ...blank(), title: r.title, date: r.date, time: r.time, place: r.place } });
         const g = groups.get(key); g.names.add(f.name);
-        g.ev.tickets.push({ id: uid(), who: 'Já', row: r.row, seat: r.seat, sector: r.sector, file: r.file, code: r.code, page: r.page, h: r.h, url: '' });
+        g.ev.tickets.push({ id: uid(), who: 'Já', row: r.row, seat: r.seat, sector: r.sector, file: r.file, code: r.code, page: r.page, h: r.h, url: '', ...(f.hint && { m: f.hint.m }) });
       }
     } catch (e) { console.error(e); errs.push(/PDF|větší/.test(e.message) ? e.message : `${f.name} se nepodařilo přečíst.`); }
   }
@@ -456,6 +478,124 @@ async function importFiles(list, attach) {
   render();
   if (errs.length) toast(errs.join(' ')); else if (dup) toast(dup === 1 ? 'Jednu vstupenku už máš uloženou, přeskakuji ji.' : `${count(dup)} už máš uložené, přeskakuji je.`);
   else if (attach) toast('Přiloženo, otevře se i bez signálu.');
+}
+
+/* ═══ GMAIL ═══
+   Jen čtení a jen po povolení. Maily se čtou v prohlížeči a nikam neodcházejí,
+   uloží se pouze vybrané vstupenky. Přístup platí hodinu a drží se jen v paměti stránky. */
+const MAIL_DAYS = 400, MAIL_MAX = 200;
+const SELLERS = 'ticketportal goout ticketmaster ticketstream ticketpro eventim smsticket cinemacity cinestar premierecinemas enigoo nfctron boomevents simpleticket ticketlive tootoot'.split(' ');
+const WORDS = 'vstupenka vstupenky vstupenek vstupenku ticket tickets eticket e-ticket'.split(' ');
+const MAIL_Q = [
+  `newer_than:${MAIL_DAYS}d -in:chats has:attachment filename:pdf {${[...WORDS, ...SELLERS.map(x => 'from:' + x)].join(' ')}}`,
+  `newer_than:${MAIL_DAYS}d -in:chats -category:promotions -filename:pdf {${SELLERS.map(x => 'from:' + x).join(' ')}} {${WORDS.join(' ')}}`];
+const NOT_TICKET = /faktur|invoice|receipt|[uú][cč]tenk|da[nň]ov|podm[ií]nk|\bvop\b|gdpr|reklama[cč]/i;
+let gtoken = null, mail = null; // mail = {status, items, info, past}
+function gmailAccess() {
+  if (gtoken?.until > Date.now()) return Promise.resolve();
+  const scope = 'https://www.googleapis.com/auth/gmail.readonly';
+  return new Promise((ok, fail) => google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID, scope,
+    callback: r => {
+      if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, scope)) return fail(new Error('Google čtení mailů nepovolil.'));
+      gtoken = { value: r.access_token, until: Date.now() + (r.expires_in - 60) * 1000 }; ok();
+    },
+    error_callback: e => fail(new Error(e?.type === 'popup_failed_to_open' ? 'Prohlížeč zablokoval okno Googlu.' : 'Okno Googlu se zavřelo bez povolení.'))
+  }).requestAccessToken());
+}
+async function gmail(path, retry = 2) {
+  let r;
+  try { r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, { headers: { Authorization: 'Bearer ' + gtoken.value } }); } catch { throw new Error('Gmail není dostupný, zkontroluj připojení.'); }
+  if (r.ok) return r.json();
+  const msg = (await r.json().catch(() => ({}))).error?.message || '';
+  if (retry && (r.status === 429 || r.status >= 500 || /rate|quota/i.test(msg))) { await new Promise(f => setTimeout(f, 1500)); return gmail(path, retry - 1); }
+  if (r.status === 401) { gtoken = null; throw new Error('Přístup ke Gmailu vypršel, spusť hledání znovu.'); }
+  if (/has not been used|disabled/i.test(msg)) throw new Error('V Google projektu není zapnuté Gmail API.');
+  throw new Error(`Gmail odpověděl chybou ${r.status}.`);
+}
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function pool(list, run) { let i = 0; await Promise.all(Array.from({ length: 5 }, async () => { while (i < list.length) await run(list[i++]); })); }
+const header = (p, n) => p.headers?.find(h => h.name.toLowerCase() === n)?.value || '';
+function mailParts(m) {
+  const out = { pdf: [], html: '', plain: '' };
+  (function walk(p) {
+    if (/\.pdf$/i.test(p.filename || '') || (p.mimeType === 'application/pdf' && p.body?.attachmentId)) out.pdf.push({ name: p.filename || 'vstupenka.pdf', id: p.body?.attachmentId, data: p.body?.data, size: p.body?.size || 0 });
+    else if (!p.filename && p.body?.data) { const k = p.mimeType === 'text/html' ? 'html' : p.mimeType === 'text/plain' ? 'plain' : ''; if (k && !out[k]) out[k] = new TextDecoder(header(p, 'content-type').match(/charset="?([\w-]+)/i)?.[1] || 'utf-8').decode(b64(p.body.data)); }
+    p.parts?.forEach(walk);
+  })(m.payload);
+  return out;
+}
+async function pdfFields(buf, title) {
+  const pdf = await openPdf(buf);
+  try { let first; for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) { const f = parse(await textLines(await pdf.getPage(n)), title); first ||= f; if (f.date) return f; } return first; }
+  finally { pdf.destroy(); }
+}
+// Mail bez PDF: datum z textu a odkaz, jehož popisek mluví o vstupence
+function linkFields(parts, subject) {
+  const doc = new DOMParser().parseFromString(parts.html.replace(/<(br|\/p|\/div|\/tr|\/h\d|\/li)\b/gi, '\n<$1'), 'text/html');
+  doc.querySelectorAll('style, script').forEach(x => x.remove());
+  const a = [...doc.links].find(x => /(vstupenk|ticket)/i.test(x.textContent) && /(stáhn|zobraz|otev|moje|tvoje|vaše|vstupenk|download|view|show|open|your|my)/i.test(x.textContent) && !/(podmín|prod|koup|buy|terms|další)/i.test(x.textContent) && safeUrl(x.href));
+  if (!a) return null;
+  const d = eventDate((doc.body.textContent || parts.plain).replace(/[ \t\u00a0]+/g, ' '));
+  return d && { title: subject, date: d.iso, time: d.time, place: '', url: safeUrl(a.href) };
+}
+const mailStatus = t => { mail.status = t; const el = $('#ms'); if (el) el.textContent = t; };
+async function scanGmail() {
+  const my = mail = { status: 'Čekám na povolení v okně Googlu…', items: null, past: false };
+  const access = window.google?.accounts?.oauth2 ? gmailAccess() : loadGoogle().then(gmailAccess); // okno se musí otevřít hned z klepnutí
+  access.catch(() => {}); render();
+  try {
+    await access;
+    if (mail !== my) return;
+    mailStatus('Hledám maily se vstupenkami…');
+    const ids = new Set();
+    for (const q of MAIL_Q) for (let page = '', n = 0; n < MAIL_MAX;) {
+      const r = await gmail(`messages?maxResults=100&q=${encodeURIComponent(q)}${page && '&pageToken=' + page}`);
+      r.messages?.forEach(x => ids.add(x.id)); n += 100; if (!(page = r.nextPageToken || '')) break;
+    }
+    const today = iso(new Date()), saved = new Set(live().flatMap(e => e.tickets.map(t => t.m)).filter(Boolean)), items = [];
+    let done = 0, bad = 0, have_ = 0;
+    await pool([...ids], async id => {
+      if (mail !== my) return;
+      const m = await gmail(`messages/${id}?format=full`), parts = mailParts(m), subject = header(m.payload, 'subject') || 'Vstupenka';
+      const from = header(m.payload, 'from').replace(/<.*>/, '').replace(/"/g, '').trim() || header(m.payload, 'from');
+      const base = { from, sent: +m.internalDate };
+      for (const p of parts.pdf) {
+        const key = `${id}:${p.name}`;
+        if (NOT_TICKET.test(p.name) || p.size > 10e6) continue;
+        if (saved.has(key)) { have_++; continue; }
+        try {
+          const buf = b64(p.data || (await gmail(`messages/${id}/attachments/${p.id}`)).data).buffer;
+          items.push({ ...base, key, name: p.name, buf, ...await pdfFields(buf, subject) });
+        } catch (e) { if (!gtoken) throw e; console.warn(p.name, e); bad++; }
+      }
+      if (!parts.pdf.length && parts.html) { const f = linkFields(parts, subject), key = id + ':odkaz'; if (f) saved.has(key) ? have_++ : items.push({ ...base, key, name: '', ...f }); }
+      mailStatus(`Čtu maily ${++done} z ${ids.size}…`);
+    });
+    if (mail !== my) return;
+    const known = new Set(live().map(e => e.date + e.title.toLowerCase()));
+    for (const x of items) { x.old = !!x.date && x.date < today; x.known = known.has(x.date + x.title.toLowerCase()); x.on = !x.old && !x.known && !!x.date && !!x.buf; }
+    items.sort((a, b) => a.old - b.old || (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.old ? -1 : 1) * (a.date + a.time).localeCompare(b.date + b.time));
+    mail.items = items; mail.status = '';
+    mail.info = [`Prošel jsem maily za posledních 13 měsíců (${ids.size}).`, have_ && `Už uložené vynechávám: ${have_}.`, bad && `Nepřečtených PDF: ${bad}.`].filter(Boolean).join(' ');
+  } catch (e) { if (mail === my) { mail = { status: '', items: null, error: e.message }; } }
+  if (/^#pridat/.test(location.hash) && tabAdd === 'gmail' && !draft) render();
+}
+async function importMail() {
+  const use = mail.items.filter(x => x.on && x.buf);
+  if (!use.length) return toast('Nic není vybrané.');
+  const files = use.map(x => Object.assign(new File([x.buf], x.name, { type: 'application/pdf' }), { hint: { title: x.title, m: x.key } }));
+  mail = null; await importFiles(files, false);
+}
+function mailView() {
+  if (!mail || mail.error) return `<button class="pick" data-act="gmail"><b>Prohledat Gmail</b>Najdu vstupenky v mailech a ty vybereš, které uložit</button>${mail?.error ? `<p class="err" style="margin-top: 12px">${esc(mail.error)}</p>` : ''}<p class="mut" style="margin-top: 12px">Google se zeptá na povolení číst maily. Čtou se jen v tomto zařízení, nikam se neposílají.</p>`;
+  if (!mail.items) return `<button class="pick" disabled><b id="ms">${esc(mail.status)}</b></button>`;
+  const now = mail.items.filter(x => !x.old), old = mail.items.filter(x => x.old), n = mail.items.filter(x => x.on).length;
+  const item = x => { const i = mail.items.indexOf(x), p = x.date && parts(x.date), sub = [p ? `${p.wd} ${p.d}. ${p.m}. ${p.y}${x.time ? ' ' + x.time : ''}` : 'datum nenalezeno', x.place].filter(Boolean).join(', ');
+    return `<div class="mail"><label for="m${i}"><b>${esc(x.title)}</b><span>${esc(sub)}</span><span>${esc([x.from, x.name].filter(Boolean).join(', '))}${x.known ? '. Stejnou akci už máš uloženou.' : ''}</span></label>${x.buf ? `<input type="checkbox" id="m${i}" data-act="mpick" data-i="${i}" ${x.on ? 'checked' : ''}>` : `<button id="m${i}" class="txt" data-act="mlink" data-i="${i}">Uložit odkaz</button>`}</div>`; };
+  return `<p class="mut">${esc(mail.info)}</p>${now.length ? `<div style="margin-top: 12px">${now.map(item).join('')}</div>` : '<div class="empty" style="margin: 14px 0"><b>Žádná nová vstupenka</b>Na nadcházející akce jsem v mailech nic dalšího nenašel.</div>'}
+    ${old.length ? `<button class="more" data-act="mpast" aria-expanded="${mail.past}"><span>Proběhlé akce</span><span>${old.length}</span></button>${mail.past ? old.map(item).join('') : ''}` : ''}
+    <div class="grow"></div><div class="acts"><button class="btn line" data-act="gmail">Hledat znovu</button><button class="btn" id="mgo" data-act="mgo" ${n ? '' : 'disabled'}>Přidat (${n})</button></div>`;
 }
 
 /* ═══ OBRAZOVKY ═══ */
@@ -578,7 +718,9 @@ function viewAdd() {
   const field = (k, l, v, x = '') => `<label>${l}<input name="${k}" value="${esc(v)}" ${x}></label>`;
   const cancel = edit ? `#akce/${d.id}` : '#';
   const head = `<div class="bar"><a class="txt" href="${cancel}" data-act="cancel">Zrušit</a></div><h1 style="margin-bottom: 14px">${edit ? 'Upravit akci' : 'Nová vstupenka'}</h1>`;
-  const seg = edit ? '' : `<div class="tabs" style="margin: 0 0 14px"><button type="button" data-act="mode" data-m="pdf" aria-pressed="${!linkMode}">PDF</button><button type="button" data-act="mode" data-m="link" aria-pressed="${linkMode}">Odkaz</button></div>`;
+  const on = linkMode ? 'link' : d ? 'pdf' : tabAdd;
+  const seg = edit ? '' : `<div class="tabs" style="margin: 0 0 14px">${[['pdf', 'PDF'], ['gmail', 'Gmail'], ['link', 'Odkaz']].map(([m, l]) => `<button type="button" data-act="mode" data-m="${m}" aria-pressed="${m === on}" ${working ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
+  if (on === 'gmail' && !working && !d) { loadGoogle().catch(() => {}); app.innerHTML = head + seg + mailView(); return; }
   if (working || !d) { app.innerHTML = `${head}${seg}<button class="pick" data-act="pick" ${working ? 'disabled' : ''}>${working ? `<b>${working}</b>` : '<b>Vybrat soubor</b>PDF nebo obrázek, klidně víc najednou'}</button>`; return; }
   const n = d.ev.tickets.length;
   app.innerHTML = `${head}${seg}<form id="f" autocomplete="off">
@@ -621,7 +763,7 @@ async function save() {
   if (draft) { render(); scrollTo(0, 0); toast('Uloženo, pokračujeme další akcí.'); } else { leave('akce/' + target); toast('Uloženo'); }
 }
 // Formulář v historii nenechávat, aby se do něj tlačítko Zpět nevracelo
-function leave(h) { history.replaceState(null, '', '#' + h); render(); scrollTo(0, 0); }
+function leave(h) { tabAdd = 'pdf'; mail = null; history.replaceState(null, '', '#' + h); render(); scrollTo(0, 0); }
 
 /* ═══ OVLÁDÁNÍ ═══ */
 let attachNext = false;
@@ -635,9 +777,16 @@ const acts = {
   relogin(b) { b.hidden = true; googleButton(); },
   pick() { attachNext = false; $('#file').click(); },
   attach() { readForm(); attachNext = true; $('#file').click(); },
-  mode(b) { if (b.dataset.m === 'link') { drafts = []; draft = { mode: 'link', ev: { ...blank(), tickets: [{ id: uid(), who: 'Já', row: '', seat: '', sector: '', file: '', code: '', page: 1, h: '', url: '' }] } }; } else if (draft?.mode === 'link') draft = null; render(); },
+  mode(b) {
+    const m = tabAdd = b.dataset.m; drafts = [];
+    draft = m === 'link' ? linkDraft() : null; render();
+  },
+  gmail: scanGmail, mgo: importMail,
+  mpick(b) { mail.items[+b.dataset.i].on = b.checked; const n = mail.items.filter(x => x.on).length, go = $('#mgo'); go.textContent = `Přidat (${n})`; go.disabled = !n; },
+  mpast() { mail.past = !mail.past; render(); },
+  mlink(b) { const x = mail.items[+b.dataset.i]; tabAdd = 'link'; draft = linkDraft(); Object.assign(draft.ev, { title: x.title, date: x.date, time: x.time }); Object.assign(draft.ev.tickets[0], { url: x.url, m: x.key }); render(); scrollTo(0, 0); },
   rm(b) { readForm(); draft.ev.tickets.splice(+b.dataset.i, 1); render(); },
-  cancel() { draft = null; drafts = []; },
+  cancel() { draft = null; drafts = []; tabAdd = 'pdf'; mail = null; },
   async delete() {
     if (!confirm(`Smazat akci „${draft.ev.title}“ i s jejími vstupenkami?\n\nSmaže se i online a nejde to vrátit.`)) return;
     const old = events.find(e => e.id === draft.id); drop.push(...filesOf(old));
@@ -654,7 +803,7 @@ for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => {
   e.preventDefault(); document.body.classList.toggle('over', t === 'dragover');
   if (t === 'drop' && !working && draft?.mode !== 'edit') importFiles([...e.dataTransfer.files], false);
 });
-addEventListener('hashchange', () => { acts.close(); lock?.release().catch(() => {}); lock = null; if (!/^#(pridat|upravit)/.test(location.hash)) { draft = null; drafts = []; } if (/^#akce/.test(location.hash)) tab = 0; render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { acts.close(); lock?.release().catch(() => {}); lock = null; if (!/^#(pridat|upravit)/.test(location.hash)) { draft = null; drafts = []; tabAdd = 'pdf'; mail = null; } if (/^#akce/.test(location.hash)) tab = 0; render(); scrollTo(0, 0); });
 addEventListener('online', () => sync().catch(() => {}));
 document.addEventListener('visibilitychange', () => { if (document.hidden || !svc.on) return; theme(); if (!busy()) render(); if (Date.now() - (svc.lastSync || 0) > 6e4 || svc.dirty) sync().catch(() => {}); });
 
