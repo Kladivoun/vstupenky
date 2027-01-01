@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="cs" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self' data:; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://gmail.googleapis.com https://kefa-vstupenky-auth.kefalin.workers.dev http://localhost:8788; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Kefovy vstupenky</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Vstupenky">
+<script>
+  // Téma hned při načtení, ať stránka neproblikne (Auto: den 6:00-18:59)
+  (h => document.documentElement.setAttribute('data-theme', h >= 6 && h < 19 ? 'light' : 'dark'))(new Date().getHours());
+</script>
+<style>
+  @font-face { font-family: Archivo; font-weight: 100 900; font-display: swap; src: url(lib/archivo-latin-ext-wght-normal.woff2) format('woff2'); unicode-range: U+100-130, U+132-151, U+154-17F, U+18F, U+192, U+1A0-1A1, U+1AF-1B0, U+1C4-1DC, U+218-21B, U+2C7, U+2C9, U+2DD, U+1E80-1E85, U+1E9E, U+20A1-20AB, U+20AD-20C0; }
+  @font-face { font-family: Archivo; font-weight: 100 900; font-display: swap; src: url(lib/archivo-latin-wght-normal.woff2) format('woff2'); unicode-range: U+20-7E, U+A0-FF, U+131, U+152-153, U+2BC, U+2C6, U+2DA, U+2DC, U+2010-2011, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+20AC, U+2122; }
+
+  /* === BAREVNÉ SCHÉMATA === */
+  :root { color-scheme: light; --bg: #ffffff; --soft: #f5f2ef; --text: #17130f; --mut: #665f59; --line: #e4dfda; --field: #948b84; --seg: #ffffff; --red: #c3182b; --err: #b01124; --btn: #17130f; --btnt: #ffffff; }
+  html[data-theme="dark"] { color-scheme: dark; --bg: #141110; --soft: #221d1a; --text: #f6f1ec; --mut: #b0a69e; --line: #35302c; --field: #80766e; --seg: #453d37; --err: #ff8c97; --btn: #f6f1ec; --btnt: #17130f; }
+
+  /* === ZÁKLAD === */
+  * { box-sizing: border-box; min-width: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 16px/1.4 Archivo, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; }
+  h1 { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  h2 { margin: 22px 0 8px; font-size: 18px; font-weight: 700; }
+  p { margin: 0; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+  .mut { color: var(--mut); }
+  .err { color: var(--err); font-weight: 600; }
+  .center { text-align: center; }
+  #app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto;
+    padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+  #app.wide { max-width: 1200px; }
+  .grow { flex: 1; min-height: 20px; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .head h1 { flex: 1; }
+  .logo, .portal { flex: none; width: 44px; height: 44px; border-radius: 12px; }
+  .portal { padding: 2px; } /* obrázek 40 px jako ve Filmotéce, dotyková plocha zůstává 44 px */
+  .portal img { display: block; width: 40px; height: 40px; border-radius: 10px; }
+  .gear { flex: none; display: grid; place-items: center; width: 36px; height: 44px; color: var(--mut); }
+  @media (max-width: 400px) { .head { gap: 8px; } .head h1 { font-size: 26px; } }
+  @media (max-width: 370px) { .head h1 { font-size: 22px; } }
+  @media (max-width: 340px) { .head h1 { font-size: 15px; } }
+  .bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .txt { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; font-weight: 600; text-decoration: none; }
+  .btn { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 54px; padding: 8px 20px; border-radius: 16px; border: 1px solid var(--btn); background: var(--btn); color: var(--btnt); font-size: 17px; font-weight: 700; text-decoration: none; }
+  .btn.red { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.line { background: none; border-color: var(--line); color: var(--text); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .acts { display: flex; gap: 10px; }
+
+  /* === THEME TOGGLE (jedno tlačítko, cykluje Auto → Den → Noc) === */
+  .theme-toggle { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--soft); }
+  .theme-toggle[data-mode="day"] { background: #fff7d6; color: #5a4400; border-color: #e8d27a; }
+  .theme-toggle[data-mode="night"] { background: #1d2128; color: #e8eaed; border-color: #3a4150; }
+
+  /* === DOMŮ === */
+  .ticket { display: block; margin-bottom: 14px; border-radius: 20px; background: var(--red); color: #fff; text-decoration: none; }
+  .ticket .top { padding: 20px 22px 18px; }
+  .ticket .when { display: flex; justify-content: space-between; gap: 12px; }
+  .ticket .when b { font-weight: 600; }
+  .ticket .big { margin-top: 10px; font-size: 64px; line-height: .95; font-weight: 800; letter-spacing: -.03em; }
+  .ticket .big.sm { font-size: 44px; }
+  .ticket .name { margin-top: 10px; font-size: 25px; line-height: 1.15; font-weight: 700; overflow-wrap: anywhere; }
+  .ticket .stub { position: relative; display: flex; align-items: center; gap: 16px; padding: 16px 22px 18px; border-top: 2px dashed #fff; }
+  .ticket .stub::before, .ticket .stub::after { content: ''; position: absolute; top: -12px; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); }
+  .ticket .stub::before { left: -11px; } .ticket .stub::after { right: -11px; }
+  .ticket .stub img { width: 64px; height: 64px; padding: 4px; border-radius: 8px; background: #fff; }
+  .ticket .stub div { flex: 1; } .ticket .stub b { display: block; font-size: 18px; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); text-decoration: none; }
+  .row .day { width: 44px; flex: none; text-align: center; color: var(--mut); font-size: 14px; }
+  .row .day b { display: block; color: var(--text); font-size: 24px; line-height: 1; font-weight: 800; }
+  .row .mid { flex: 1; font-size: 14px; color: var(--mut); overflow-wrap: anywhere; }
+  .row .mid b { display: block; color: var(--text); font-size: 17px; line-height: 1.25; }
+  .row .cnt { flex: none; font-size: 14px; color: var(--mut); }
+  .more { display: flex; width: 100%; justify-content: space-between; align-items: center; min-height: 48px; border: 0; border-top: 1px solid var(--line); background: none; padding: 0; color: var(--mut); }
+  .empty { padding: 36px 24px; border-radius: 20px; background: var(--soft); text-align: center; }
+  .empty b { display: block; font-size: 20px; margin-bottom: 6px; }
+  .drop { display: none; }
+  .desk { display: none; }
+  .foot { margin-top: 10px; text-align: center; font-size: 13px; color: var(--mut); }
+  .foot button { border: 0; background: none; padding: 8px 4px; text-decoration: underline; }
+  .note { margin-bottom: 14px; padding: 12px 16px; border-radius: 14px; background: var(--soft); }
+  .note button { border: 0; background: none; padding: 8px 0 4px; font-weight: 700; text-decoration: underline; display: block; }
+  @media (min-width: 820px) {
+    .wide .cols { display: grid; grid-template-columns: 5fr 7fr; gap: 56px; align-items: start; }
+    .wide .cols h2:first-child { margin-top: 0; }
+    .wide .head { margin-bottom: 28px; } .wide .head h1 { font-size: 36px; }
+    .wide { padding: 28px 40px 16px !important; }
+    .desk { display: flex; flex: none; min-height: 44px; border-radius: 999px; font-size: 16px; }
+    .phone { display: none; }
+    .drop { display: flex; width: 100%; flex-direction: column; align-items: center; justify-content: center; min-height: 150px; padding: 16px; border-radius: 20px; border: 2px dashed var(--field); background: var(--soft); color: var(--mut); }
+    .drop b { color: var(--text); font-size: 20px; }
+  }
+  body.over .drop { border-color: var(--red); }
+
+  /* === VSTUPENKA (vždy bílá, aby ji čtečka přečetla) === */
+  .tabs { display: flex; gap: 6px; padding: 4px; margin-top: 16px; border-radius: 14px; background: var(--soft); overflow-x: auto; }
+  .tabs button { flex: 1 0 auto; min-width: 84px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 11px; background: none; font-weight: 700; white-space: nowrap; }
+  .tabs button[aria-pressed="true"] { background: var(--seg); }
+  .code { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 20px 0; }
+  .code .qr { width: min(300px, 80vw, 46vh); min-width: 200px; aspect-ratio: 1; image-rendering: pixelated; }
+  .code .page { max-width: 100%; max-height: 56vh; border: 1px solid var(--line); cursor: zoom-in; }
+  .seat { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 32px; text-align: center; }
+  .seat span { display: block; font-size: 15px; color: var(--mut); }
+  .seat b { font-size: 34px; line-height: 1.05; font-weight: 800; overflow-wrap: anywhere; }
+  .seat b.long { font-size: 24px; }
+  .full { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; background: #fff; color: #17130f; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .full .bar { margin: 0; padding: 4px 20px; }
+  .full .pages { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; }
+  .full canvas, .full img { display: block; width: 100%; max-width: 900px; margin: 0 auto; }
+  .full .pages.zoom canvas, .full .pages.zoom img { width: 220%; max-width: none; }
+
+  /* === FORMULÁŘ === */
+  form { display: flex; flex-direction: column; flex: 1; gap: 12px; }
+  label { display: block; font-size: 15px; font-weight: 600; }
+  input, select, textarea { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--field); background: var(--bg); font-size: 17px; font-weight: 400; -webkit-appearance: none; appearance: none; }
+  input:user-invalid { border-color: var(--err); }
+  .pair { display: flex; gap: 12px; } .pair > * { flex: 1; }
+  .found { padding: 14px 16px; border-radius: 14px; background: var(--red); color: #fff; overflow-wrap: anywhere; }
+  .found b { display: block; font-size: 17px; }
+  .who { padding: 12px 0; border-top: 1px solid var(--line); }
+  .who .pair { align-items: end; }
+  .who .rm { flex: none; min-height: 44px; border: 0; background: none; color: var(--err); font-weight: 600; padding: 0; }
+  .pick { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 190px; padding: 20px; border-radius: 20px; border: 2px dashed var(--field); background: var(--soft); color: var(--mut); }
+  .pick b { color: var(--text); font-size: 20px; }
+  .mail { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .mail label { flex: 1; font-weight: 400; overflow-wrap: anywhere; } .mail label b { display: block; font-size: 17px; line-height: 1.25; } .mail label span { display: block; color: var(--mut); font-size: 14px; }
+  .mail input { flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--red); }
+  .mail .txt { flex: none; text-decoration: underline; font-size: 15px; }
+  .login { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+  .login img { width: 108px; border-radius: 24px; }
+  #gbtn { min-height: 44px; color-scheme: light; }
+  #toast { position: fixed; z-index: 9; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 40px); padding: 12px 18px; border-radius: 14px; background: var(--btn); color: var(--btnt); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" hidden></div>
+<input id="file" type="file" accept="application/pdf,image/png,image/jpeg" multiple hidden>
+<input id="bfile" type="file" accept="application/json,.json" hidden>
+
+<script src="lib/jsQR.js" defer></script>
+<script src="lib/pdf-lib.min.js" defer></script>
+<script>
+const APP_VERSION = '1.6';
+const LOCAL = location.hostname === 'localhost';
+const SVC_URL = LOCAL ? 'http://localhost:8788' : 'https://kefa-vstupenky-auth.kefalin.workers.dev';
+const GOOGLE_CLIENT_ID = '656672251942-b3pehtevnvvl2gp2tff2dfkh7o29c6b6.apps.googleusercontent.com';
+const PORTAL_URL = 'https://kladivoun.github.io/portal/';
+const portalLink = `<a class="portal" href="${PORTAL_URL}" title="Kefův portál"><img src="icons/portal.png" alt="Kefův portál"></a>`;
+const KEEP_DAYS = 30; // proběhlé akce starší než toto se do zařízení stahují až po otevření
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const uid = () => [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const MON = ['led', 'úno', 'bře', 'dub', 'kvě', 'čvn', 'čvc', 'srp', 'zář', 'říj', 'lis', 'pro'];
+const DAY = ['neděle', 'pondělí', 'úterý', 'středa', 'čtvrtek', 'pátek', 'sobota'];
+const parts = date => { const [y, m, d] = date.split('-').map(Number); return { y, m, d, wd: DAY[new Date(y, m - 1, d).getDay()] }; };
+const longDate = e => { const p = parts(e.date); return `${p.wd} ${p.d}. ${p.m}.${p.y === new Date().getFullYear() ? '' : ' ' + p.y}${e.time ? ` od ${e.time}` : ''}`; };
+const count = n => `${n} ${n === 1 ? 'vstupenka' : n < 5 ? 'vstupenky' : 'vstupenek'}`;
+const stamp = old => Math.max(Date.now(), (old?.u || 0) + 1); // vždy novější než předchozí úprava, i když se liší hodiny zařízení
+const safeUrl = u => { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 3500); }
+
+/* ═══ ÚLOŽIŠTĚ V ZAŘÍZENÍ (IndexedDB) ═══
+   kv: svc = {session, rev, dirty, lastSync}, events = [...], drop = [id souborů ke smazání online]
+   files: id → {type, buf, up}   up = už je nahraný online                                       */
+const idb = new Promise((ok, fail) => {
+  const r = indexedDB.open('kefovy-vstupenky', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('files'); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
+});
+const db = async (store, mode, run) => {
+  const d = await idb;
+  return new Promise((ok, fail) => {
+    const t = d.transaction(store, mode), q = run(t.objectStore(store));
+    t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => fail(t.error || new Error('Zařízení data neuložilo, možná nemá místo.'));
+  });
+};
+const get = (s, k) => db(s, 'readonly', o => o.get(k));
+const put = (s, k, v) => db(s, 'readwrite', o => o.put(v, k));
+const del = (s, k) => db(s, 'readwrite', o => o.delete(k));
+
+let svc = {}, events = [], drop = [], have = new Set();
+const saveSvc = () => put('kv', 'svc', svc);
+const live = () => events.filter(e => !e.del);
+const filesOf = e => (e.tickets || []).flatMap(t => [t.code, t.file]).filter(Boolean);
+async function saveEvents() {
+  svc.dirty = true;
+  await put('kv', 'events', events); await put('kv', 'drop', drop); await saveSvc();
+  sync().catch(() => {});
+}
+
+/* ═══ SLUŽBA A SYNCHRONIZACE ═══ */
+async function api(method, path, body) {
+  const file = body instanceof ArrayBuffer;
+  let r;
+  try {
+    r = await fetch(SVC_URL + path, { method, body: file ? body : body && JSON.stringify(body),
+      headers: { ...(svc.session && { Authorization: 'Bearer ' + svc.session }), ...(body && { 'Content-Type': file ? 'application/octet-stream' : 'application/json' }) } });
+  } catch { throw Object.assign(new Error('Bez připojení.'), { offline: true }); }
+  if (r.ok && r.headers.get('Content-Type') === 'application/octet-stream') return Object.assign(await r.arrayBuffer(), { url: r.headers.get('X-Url') || '' });
+  const out = await r.json().catch(() => ({}));
+  if (r.status === 401 && svc.session) { delete svc.session; await saveSvc(); }
+  if (!r.ok) throw Object.assign(new Error(out.error || 'Chyba služby ' + r.status), { status: r.status });
+  return out;
+}
+// U každé akce platí novější úprava; smazaná akce zůstává jako značka, aby ji jiné zařízení nevrátilo.
+function merge(a, b) {
+  const m = new Map(a.map(e => [e.id, e]));
+  for (const e of b) if (!m.has(e.id) || e.u > m.get(e.id).u) m.set(e.id, e);
+  return [...m.values()].sort((x, y) => x.id < y.id ? -1 : 1);
+}
+let queue = Promise.resolve(), syncErr = '', syncing = false;
+function sync() {
+  const run = queue.then(async () => {
+    if (!svc.session) return;
+    syncing = true; refreshFoot();
+    try { await reconcile(); syncErr = ''; svc.lastSync = Date.now(); await saveSvc(); }
+    catch (e) { syncErr = e.message; throw e; }
+    finally { syncing = false; refreshFoot(); }
+  });
+  queue = run.catch(() => {});
+  return run;
+}
+async function reconcile() {
+  // 1. Soubory nahoru dřív než údaje, aby jiné zařízení nikdy nevidělo vstupenku bez souboru
+  for (const id of live().flatMap(filesOf)) {
+    if (!have.has(id)) continue;
+    const f = await get('files', id);
+    if (f && !f.up) { await api('PUT', '/file/' + id, f.buf); await put('files', id, { ...f, up: true }); }
+  }
+  // 2. Údaje
+  for (let i = 0; ; i++) {
+    const remote = await api('GET', '/data');
+    const before = JSON.stringify(events), merged = merge(events, remote.data?.events || []);
+    if (JSON.stringify(merged) !== before) { events = merged; await put('kv', 'events', events); if (!busy()) render(); }
+    const same = JSON.stringify(merged) === JSON.stringify(merge([], remote.data?.events || []));
+    svc.rev = remote.rev; svc.dirty = false;
+    if (same) break;
+    try { svc.rev = (await api('PUT', '/data', { rev: remote.rev, data: { updatedAt: Date.now(), events: merged } })).rev; break; }
+    catch (e) { if (e.status !== 409 || i > 3) { svc.dirty = true; throw e; } }
+  }
+  await saveSvc();
+  // 3. Smazané soubory pryč, chybějící dolů
+  while (drop.length) { await api('DELETE', '/file/' + drop[0]); drop.shift(); await put('kv', 'drop', drop); }
+  const used = new Set(live().flatMap(filesOf));
+  for (const id of have) if (!used.has(id) && !draftFiles().has(id)) { await del('files', id); have.delete(id); }
+  const from = iso(new Date(Date.now() - KEEP_DAYS * 864e5));
+  let got = false;
+  for (const e of live()) if (e.date >= from) for (const id of filesOf(e)) if (!have.has(id)) { await fetchFile(id); got = true; }
+  if (got && !busy()) render();
+}
+async function fetchFile(id) {
+  const buf = await api('GET', '/file/' + id), b = new Uint8Array(buf);
+  const type = b[0] === 0x25 ? 'application/pdf' : b[0] === 0x89 ? 'image/png' : 'image/jpeg';
+  await put('files', id, { type, buf, up: true }); have.add(id);
+}
+async function file(id) {
+  if (!id) return null;
+  if (!have.has(id)) await fetchFile(id);
+  return get('files', id);
+}
+async function addFile(buf, type) { const id = uid(); await put('files', id, { type, buf, up: false }); have.add(id); return id; }
+
+/* ═══ GOOGLE PŘIHLÁŠENÍ ═══ */
+let google_;
+const loadGoogle = () => google_ ||= new Promise((ok, fail) => {
+  const el = document.createElement('script');
+  el.src = 'https://accounts.google.com/gsi/client'; el.async = true;
+  el.onload = () => { google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: r => login(r.credential) }); ok(); };
+  el.onerror = () => { google_ = null; el.remove(); fail(new Error('Google přihlášení se nenačetlo. Zkontroluj připojení.')); };
+  document.head.append(el);
+});
+async function login(credential) {
+  try {
+    svc.session = (await api('POST', '/login', { credential })).session;
+    svc.on = true; await saveSvc();
+    navigator.storage?.persist?.().catch(() => {});
+    go(''); render();
+    await sync();
+  } catch (e) { toast(e.message); }
+}
+async function logout() {
+  if (!confirm('Odhlásit a odstranit vstupenky z tohoto zařízení?\n\nOnline zůstanou a po přihlášení se zase načtou.')) return;
+  try {
+    if (svc.session) { await sync(); await api('POST', '/logout'); }
+    else if (svc.dirty) throw new Error('Nejdřív se přihlas, ať se uloží poslední změny.');
+  } catch (e) { toast('Neodhlášeno. ' + e.message); return; }
+  await db('files', 'readwrite', o => o.clear()); await db('kv', 'readwrite', o => o.clear());
+  window.google?.accounts.id.disableAutoSelect();
+  location.hash = ''; location.reload();
+}
+
+/* ═══ ČTENÍ VSTUPENEK ═══ */
+let pdfjs_;
+const pdfjs = () => pdfjs_ ||= import('./lib/pdf.min.mjs').then(m => { m.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.mjs'; return m; }, e => { pdfjs_ = null; throw e; });
+const openPdf = async buf => (await pdfjs()).getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise;
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
+async function drawPage(page, width) {
+  const v = page.getViewport({ scale: width / page.getViewport({ scale: 1 }).width }), c = canvas(v.width, v.height);
+  await page.render({ canvasContext: c.getContext('2d', { willReadFrequently: true }), viewport: v }).promise;
+  return c;
+}
+const png = c => new Promise(ok => c.toBlob(async b => ok(await b.arrayBuffer()), 'image/png'));
+
+const scaled = (c, w, h) => { const o = canvas(w, h); o.getContext('2d', { willReadFrequently: true }).drawImage(c, 0, 0, o.width, o.height); return o; };
+// Kódy v PDF se skládají z dílků, mezi kterými při vykreslení zbydou světlé vlásečnice a čtení na nich selže.
+function blackWhite(img) {
+  for (let i = 0, d = img.data; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2] < 128 ? 0 : 255;
+  return img;
+}
+// Zkouší různé velikosti a výsledky spojí; souřadnice vrací v rozměrech původního plátna.
+function findCodes(c) {
+  const all = new Map();
+  for (const w of [1600, 1000]) for (const bw of [false, true]) {
+    const k = Math.min(1, w / c.width);
+    for (const q of scan(k === 1 ? c : scaled(c, c.width * k, c.height * k), bw)) if (!all.has(q.key)) all.set(q.key, { ...q, x: q.x / k, y: q.y / k, s: q.s / k });
+  }
+  // Víc kódů vedle sebe čtečka plete dohromady, proto se zkusí i každý čtvercový shluk zvlášť.
+  for (const b of blocks(c)) {
+    const k = Math.min(1, 900 / b.s), t = canvas(b.s * k, b.s * k), g = t.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, t.width, t.height); g.drawImage(c, b.x, b.y, b.s, b.s, 0, 0, t.width, t.height);
+    for (const bw of [false, true]) for (const q of scan(t, bw)) if (!all.has(q.key)) all.set(q.key, { ...q, x: b.x + q.x / k, y: b.y + q.y / k, s: q.s / k });
+  }
+  const out = [...all.values()].sort((a, b) => a.y - b.y || a.x - b.x), real = out.filter(o => !/^https?:/i.test(o.text)); // odkaz na web bývá reklama, ne vstupenka
+  return real.length ? real : out.slice(0, 1);
+}
+function blocks(c) {
+  const k = Math.min(1, 1000 / c.width), t = scaled(c, c.width * k, c.height * k), W = t.width, H = t.height;
+  const d = t.getContext('2d').getImageData(0, 0, W, H).data, out = [];
+  for (const n of [5, 12]) { // velikost dílku mřížky: menší a větší kódy
+    const w = Math.ceil(W / n), h = Math.ceil(H / n), dark = new Uint8Array(w * h);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[4 * (y * W + x) + 1] < 128) dark[(y / n | 0) * w + (x / n | 0)] = 1;
+    for (let i = 0; i < dark.length; i++) {
+      if (dark[i] !== 1) continue;
+      let x0 = w, x1 = 0, y0 = h, y1 = 0, cells = 0; const todo = [i]; dark[i] = 2;
+      while (todo.length) {
+        const j = todo.pop(), x = j % w, y = j / w | 0; cells++;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (let v = Math.max(0, y - 2); v <= Math.min(h - 1, y + 2); v++) for (let u = Math.max(0, x - 2); u <= Math.min(w - 1, x + 2); u++) if (dark[v * w + u] === 1) { dark[v * w + u] = 2; todo.push(v * w + u); }
+      }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, s = Math.max(bw, bh);
+      if (Math.min(bw, bh) < .8 * s || s * n < 40 || cells < .35 * bw * bh) continue;
+      const m = s * .12 + 1; out.push({ x: (x0 - m) * n / k, y: (y0 - m) * n / k, s: (s + 2 * m) * n / k });
+      if (out.length >= 60) return out;
+    }
+  }
+  return out;
+}
+// Všechny různé QR kódy na plátně. Nalezený kód zakryje a hledá dál.
+function scan(c, bw) {
+  const g = c.getContext('2d', { willReadFrequently: true }), out = [];
+  const img = g.getImageData(0, 0, c.width, c.height);
+  if (bw) blackWhite(img);
+  for (let i = 0; i < 8; i++) {
+    let q; try { q = jsQR(img.data, c.width, c.height, { inversionAttempts: 'dontInvert' }); } catch { break; } // na některých obrázcích čtečka spadne
+    if (!q) break;
+    const ps = [q.location.topLeftCorner, q.location.topRightCorner, q.location.bottomLeftCorner, q.location.bottomRightCorner];
+    const x0 = Math.min(...ps.map(p => p.x)), x1 = Math.max(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), y1 = Math.max(...ps.map(p => p.y));
+    const key = q.binaryData.join();
+    if (!out.some(o => o.key === key)) out.push({ key, text: q.data, x: x0, y: y0, s: Math.max(x1 - x0, y1 - y0), modules: 17 + 4 * q.version });
+    for (let y = Math.max(0, y0 | 0); y < Math.min(c.height, y1); y++) img.data.fill(255, 4 * (y * c.width + Math.max(0, x0 | 0)), 4 * (y * c.width + Math.min(c.width, Math.ceil(x1))));
+  }
+  return out;
+}
+const tryQR = (d, n) => { try { return jsQR(d, n, n); } catch { return null; } };
+// Ostrý výřez kódu s bílým okrajem. Uloží se, jen když se z něj přečte totéž.
+async function cutCode(q, src, page) {
+  const m = q.s / q.modules * 3, size = 900, k = size / (q.s + 2 * m), c = canvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+  if (page) {
+    const scale = src.width / page.getViewport({ scale: 1 }).width * k;
+    await page.render({ canvasContext: g, viewport: page.getViewport({ scale, offsetX: -(q.x - m) * k, offsetY: -(q.y - m) * k }) }).promise;
+  } else { g.imageSmoothingEnabled = false; g.drawImage(src, (q.x - m), (q.y - m), q.s + 2 * m, q.s + 2 * m, 0, 0, size, size); }
+  if (page) g.putImageData(blackWhite(g.getImageData(0, 0, size, size)), 0, 0);
+  for (const n of [size, 450, 300]) {
+    const t = n === size ? c : scaled(c, n, n), check = tryQR(t.getContext('2d').getImageData(0, 0, n, n).data, n);
+    if (check && check.binaryData.join() === q.key) return png(c);
+  }
+  return null;
+}
+// Řádky textu shora dolů. Každý má i buňky: kusy textu oddělené mezerou (sloupce). Otočený text jde až za vodorovný.
+async function textLines(page) {
+  const groups = new Map();
+  for (const i of (await page.getTextContent()).items) {
+    if (!i.str.trim()) continue;
+    const [a, b, c, d, x, y] = i.transform, n = Math.hypot(a, b) || 1, ux = a / n, uy = b / n, k = Math.round(Math.atan2(b, a) / Math.PI * 2);
+    const it = { t: i.str, x: x * ux + y * uy, y: y * ux - x * uy, w: i.width, h: Math.hypot(c, d) || i.height };
+    groups.get(k)?.push(it) || groups.set(k, [it]);
+  }
+  return [...groups].sort((a, b) => (a[0] !== 0) - (b[0] !== 0) || b[1].length - a[1].length).flatMap(([k, items]) => toLines(items, k !== 0));
+}
+// y roste nahoru
+function toLines(items, rot) {
+  const rows = [];
+  for (const i of items) {
+    const r = rows.find(r => Math.abs(r.y - i.y) < 3);
+    if (r) { r.items.push(i); r.h = Math.max(r.h, i.h); } else rows.push({ y: i.y, h: i.h, items: [i] });
+  }
+  return rows.sort((a, b) => b.y - a.y).map(r => {
+    const cells = [];
+    for (const i of r.items.sort((a, b) => a.x - b.x)) {
+      const l = cells.at(-1), gap = l && i.x - l.x - l.w;
+      if (l && gap < 1.5 * Math.max(i.h, l.h)) { l.t += (gap > .12 * i.h ? ' ' : '') + i.t; l.w = i.x + i.w - l.x; l.h = Math.max(l.h, i.h); } // písmena kreslená po jednom patří k sobě
+      else cells.push({ t: i.t, x: i.x, y: r.y, w: i.w, h: i.h, rot });
+    }
+    for (const c of cells) c.t = c.t.normalize('NFC').replace(/\s+/g, ' ').trim(); // háčky a čárky bývají uložené zvlášť
+    return { h: r.h, rot, cells, t: cells.map(c => c.t).join(' ') };
+  });
+}
+const MONTHS = [/^(led|jan)/, /^(úno|feb)/, /^(bře|mar)/, /^(dub|apr)/, /^(kvě|may)/, /^(červn|čer|jun)/, /^(červen?c|čvc|jul)/, /^(srp|aug)/, /^(zář|sep)/, /^(říj|oct)/, /^(lis|nov)/, /^(pro|dec)/];
+const monthNo = w => { w = w.toLowerCase(); return /^(červenc|čvc)/.test(w) ? 7 : MONTHS.findIndex(re => re.test(w)) + 1; };
+const hm = (h, m, ap) => `${pad(ap ? +h % 12 + (/p/i.test(ap) ? 12 : 0) : +h)}:${m}`;
+// Na vstupence bývá i datum nákupu. Přednost má datum s časem a z nich nejbližší budoucí.
+function eventDate(all) {
+  const out = [], bought = [], add = (m, y, mo, d) => {
+    y = +y; mo = +mo; d = +d;
+    if (!mo || mo > 12 || !d || d > new Date(y, mo, 0).getDate()) return;
+    const t = all.slice(m.index + m[0].length, m.index + m[0].length + 40).match(/^[^\d]{0,25}?(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)(?!\d)(?!\.?\s?20\d\d)\s?([ap]m)?/i);
+    if (/(zakoup|vystaven|vytištěn|objedn|zaplacen|splatn|purchase|issued|order|printed)[^\n]{0,25}$/i.test(all.slice(0, m.index))) return bought.push(m); // datum nákupu
+    out.push({ raw: m[0], iso: `${y}-${pad(mo)}-${pad(d)}`, time: t ? hm(t[1], t[2], t[3]) : '' });
+  };
+  for (const m of all.matchAll(/\b(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(20\d\d)/g)) add(m, m[3], m[2], m[1]);
+  for (const m of all.matchAll(/\b(20\d\d)-(\d\d)-(\d\d)/g)) add(m, m[1], m[2], m[3]);
+  for (const m of all.matchAll(/\b(\d{1,2})(?:\.\s?|\s)(\p{L}{3,10})[.,]{0,2}\s?(20\d\d)/gu)) add(m, m[3], monthNo(m[2]), m[1]);
+  for (const m of all.matchAll(/(?<!\p{L})(\p{L}{3,9})\.?\s(\d{1,2}),?\s(20\d\d)/gu)) add(m, m[3], monthNo(m[1]), m[2]);
+  if (!out.length) { // datum bez roku, třeba „sobota 12. listopadu“: nejbližší takový den
+    const now = new Date(), y = now.getFullYear(), m = all.match(/(?:po|út|st|čt|pá|so|ne)\p{L}*\.?,?\s(\d{1,2})\.\s?(?:(\d{1,2})\.|(\p{L}{3,10}))/iu), mo = m && (+m[2] || monthNo(m[3]));
+    if (mo) add(m, `${y}-${pad(mo)}-${pad(m[1])}` < iso(now) ? y + 1 : y, mo, m[1]);
+  }
+  const timed = out.filter(x => x.time), pool = (timed.length ? timed : out).sort((a, b) => a.iso < b.iso ? -1 : 1), today = iso(new Date());
+  const best = pool.find(x => x.iso > today) || pool.find(x => x.iso === today) || pool.at(-1);
+  const t = all.match(/(?:začátek|zahájení|začínáme|start|beginn|begins?)[^\d\n]{0,20}([01]?\d|2[0-3])[:.]([0-5]\d)(?!\.?\d)\s?([ap]m)?/i) || (best && !best.time && (all.match(/(?:^|\s)(?:čas|time|od|v|ve|at|uhrzeit)\s*:?\s*([01]?\d|2[0-3]):([0-5]\d)\b/i) || all.match(/(?<![\d:.])([01]?\d|2[0-3])[:.]([0-5]\d)\s?(?:hod|h\b)/i)));
+  if (best && t) best.time = hm(t[1], t[2], t[3]); // napsaný začátek má přednost před otevřením dveří
+  return best;
+}
+// Údaje podle popisků (Místo konání:, Akce:), známých slov a umístění na stránce
+const LABEL = {
+  title: /^(?:název\s(?:akce|představení|události)|akce|událost|představení|koncert|event(?:\sname)?|show|veranstaltung)\s*(?::\s*|$)/i,
+  time: /^(?:čas\s(?:zahájení|začátku|konání)|začátek|zahájení|start(?:\stime)?|beginn)\s*(?::\s*|$)/i,
+  sector: /^(?:sektor|sector|block)\s*(?::\s*|$)/i, row: /^(?:řada|row|reihe)\s*(?::\s*|$)/i, seat: /^(?:místo|sedadlo|seat|platz)\s*(?::\s*|$)/i,
+  place: /^(?:místo\s(?:konání|akce)|kde|dějiště|venue|location|place|místo|ort|veranstaltungsort|sál|hala|divadlo|klub)\s*(?::\s*|$)/i
+};
+const VENUE = /(?<!\p{L})(karlín|arena|aréna|hala|klub|club|divadlo|theatre|theater|universum|forum|fórum|stadion|stadium|palác|sál|centrum|lucerna|roxy|sasazu|rock café|meetfactory|akropolis|rudolfinum|výstaviště|zámek|hrad|amfiteátr|amphitheatre|kino|areál|letiště|náměstí|park|kulturní dům|dům kultury|kd|filharmonie|galerie|muzeum|hall|open\s?air)(?!\p{L})/iu;
+const CITY = /(?<!\p{L})(Praha(?:\s\d{1,2})?|Prague|Brno|Ostrava|Plzeň|Pilsen|Liberec|Olomouc|České Budějovice|Hradec Králové|Ústí nad Labem|Pardubice|Zlín|Havířov|Kladno|Most|Opava|Jihlava|Karlovy Vary|Teplice|Mladá Boleslav|Prostějov|Přerov|Třebíč|Třinec|Tábor|Znojmo|Kolín|Příbram|Písek|Vizovice|Trutnov|Český Krumlov|Bratislava|Košice|Žilina|Trenčín|Wien|Vídeň|Berlin|Dresden|Drážďany|München|Mnichov|Budapest|Budapešť|Kraków|Krakov|Warszawa|Varšava|Katowice)(?!\p{L})/iu;
+const JUNK = /vstupenk|ticket|objedn|pokyn|upozorn|podmín|www\.|https?:|@|pořadatel|organiz[aá]tor|promoter|\bi[čc]o?\b|\bdi[čc]\b|dph|\bvat\b|\bcen[ay]\b|price|preis|\bkč\b|\bczk\b|\beur\b|€|sektor|sector|block|\břad[ay]\b|\brow\b|sedadl|\bseat|stání|standing|sezení|brána|\bgate|\bvstup|vchod|datum|\bdate\b|začátek|zahájení|otevření|doors|kategori|category|barcode|\bqr\b|kód|jméno|holder|držitel|strana|\bpage|prosím|please|nepřenosn|platnost|celkem|total|telefon|mobil|partne[rř]|e-?shop|povolen|zakázán|děkuj|thank|balíč|darujte|poukaz|zóna|\bzone\b|zavřít|zvětšit|poplatek|\bfee\b|číslo/iu;
+const isBad = t => Object.values(LABEL).some(re => re.test(t.split(' ')[0]));
+const fold = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function guess(lines, d, hint) {
+  const cells = lines.flatMap(l => l.cells || [{ t: l.t, x: 0, y: 0, w: 0, h: l.h, rot: l.rot }]), all = cells.map(c => c.t).join('\n');
+  // Hodnota za popiskem: ve stejné buňce, jinak v buňce vpravo nebo těsně pod ním
+  const OK = { time: /^([01]?\d|2[0-3])[:.][0-5]\d/, sector: /^[\p{L}\d][^:]{0,29}$/u, row: /^[\p{L}\d]{1,4}$/u, seat: /^\d{1,4}$/ };
+  const labelled = kind => {
+    for (const c of cells) {
+      const m = c.t.match(LABEL[kind]); if (!m) continue;
+      const own = c.t.slice(m[0].length).trim(), isLabel = t => Object.values(LABEL).some(re => re.test(t) && (/:/.test(t) || t.replace(re, '') === '')), ok = t => !/:$/.test(t) && !isLabel(t) && (OK[kind] || /\p{L}{2}/u).test(t) && !(kind === 'title' && JUNK.test(t));
+      if (own) { if (/:/.test(m[0]) && ok(own)) return { c, t: own }; continue; }
+      const same = cells.filter(o => o !== c && o.rot === c.rot), right = same.filter(o => Math.abs(o.y - c.y) < 3 && o.x > c.x).sort((a, b) => a.x - b.x)[0];
+      const below = same.filter(o => o.y < c.y - 1 && c.y - o.y < 4 * Math.max(c.h, o.h) && o.x < c.x + Math.max(c.w, 40) && o.x + o.w > c.x - 5).sort((a, b) => b.y - a.y)[0];
+      for (const o of /:/.test(m[0]) ? [right, below] : [below, right]) if (o && ok(o.t)) return { c: o, t: o.t, col: o === below };
+    }
+    return null;
+  };
+  const dc = d && cells.find(c => c.t.includes(d.raw)), med = cells.map(c => c.h).sort((a, b) => a - b)[cells.length >> 1] || 1;
+  const near = c => dc && dc.rot === c.rot ? Math.abs(c.y - dc.y) / med : 99;
+  const isDate = t => { const r = t.replace(/\d{1,4}\s?[./:-]\s?\d{1,2}(\s?[./:-]\s?\d{2,4})?/g, '').replace(/\d/g, ''); return (r.match(/\p{L}/gu) || []).length < 3 || (/(20\d\d|\d:\d\d)/.test(t) && !/\p{L}{3}/u.test(r.replace(/(pond|úter|střed|čtvrt|pát|sobot|neděl|hod|led|únor|břez|dub|květ|červ|srp|zář|říj|listop|prosin|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*/giu, ''))); };
+  // Místo: název a město, bez ulice, PSČ a souřadnic
+  const pl = labelled('place') || (() => { const c = cells.filter(c => VENUE.test(c.t) && c.t.length < 90 && !/pořadatel|organiz|promoter|\bi[čc]o?\b|\.\s\p{Lu}|www|@/iu.test(c.t)).sort((a, b) => near(a) - near(b) || b.h - a.h)[0] || cells.filter(c => CITY.test(c.t) && /,/.test(c.t) && c.t.length < 70 && near(c) < 12 && !JUNK.test(c.t) && !isDate(c.t)).sort((a, b) => near(a) - near(b))[0]; return c && { c, t: c.t }; })();
+  let place = '', city = '';
+  if (pl) {
+    const clean = pl.t.replace(/\[[^\]]*\]/g, '').split(/\s[|•·]\s|,\s*/).map(x => x.trim()).filter(x => x && !isDate(x));
+    const keep = clean.filter((x, i) => i === 0 || !/\d{1,5}(\/\d+\w?)?$|^\d{3}\s?\d\d\b/.test(x) || /^praha \d/i.test(x));
+    const under = cells.filter(o => o.rot === pl.c.rot && o.y < pl.c.y && pl.c.y - o.y < 3.5 * pl.c.h && o.x < pl.c.x + pl.c.w && o.x + o.w > pl.c.x).map(o => o.t).join(' ');
+    city = (pl.t.match(CITY) || under.match(CITY) || [])[1] || '';
+    place = keep.slice(0, 2).join(', ');
+    if (!city) city = cells.filter(c => c.rot === pl.c.rot && Math.abs(c.y - pl.c.y) < 6 * pl.c.h).sort((a, b) => Math.abs(a.y - pl.c.y) - Math.abs(b.y - pl.c.y)).map(c => c.t.match(CITY)).find(m => m && m[0].length > m.input.length - 3)?.[1] || ''; // město na vlastním řádku
+    if (!city) { const all = new Set(cells.filter(c => c.t.length < 45 && !/pořadatel|organiz|www|@/i.test(c.t)).map(c => c.t.match(CITY)?.[1].toLowerCase()).filter(Boolean)); if (all.size === 1) city = cells.map(c => c.t.match(CITY)?.[1]).find(Boolean); }
+    if (city === city.toUpperCase() && city) city = city[0] + city.slice(1).toLowerCase();
+    if (city && !fold(place).includes(fold(city))) place += ', ' + city;
+  }
+  // Název: body za velikost písma, blízkost data, opakování a shodu s předmětem mailu nebo názvem souboru
+  const words = fold(hint || '').split(/[^a-z0-9]+/).filter(w => w.length > 3 && !/^\d+$|ticket|vstupenk|order|home|print|^(fwd|pdf|image|mail)$|[a-f0-9]{12}/.test(w));
+  const core = t => t.replace(/^\s*20\d\d\s?[-/.]\s?\d{1,2}(\s?[-/.]\s?\d{1,2})?\s*[-–|:]\s*/, '').replace(/\s*[|–-]?\s*\d{1,2}\.\s?\d{1,2}\.\s?20\d\d.*$/, '').trim();
+  const lab = labelled('title'), max = Math.max(...cells.map(c => c.h), 1), counts = {};
+  const cand = cells.map(c => ({ c, t: core(c.t) })).filter(({ c, t }) => c !== pl?.c && /\p{L}{2}/u.test(t) && t.length > 2 && t.length < 90 && (t.match(/[\p{L}\s]/gu) || []).length > .6 * t.length && c.h < 12 * med && !JUNK.test(t) && !isDate(t) && !/[.!?]$/.test(t.replace(/\.{3}$/, '')) && !Object.values(LABEL).some(re => re.test(t)) && !/^\d{3}\s?\d\d\s/.test(t) && !/:$/.test(t) && !/^[\d\s/.,-]*$/.test(t));
+  for (const x of cand) { const k = fold(x.t).slice(0, 12); counts[k] = (counts[k] || 0) + 1; }
+  for (const x of cand) {
+    const n = near(x.c), f = fold(x.t);
+    x.s = 3 * x.c.h / max + (x.c.h > 1.25 * med ? 1.5 : 0) + (n < 4 ? 2 : n < 9 ? 1.2 : n < 20 ? .4 : 0) + (dc && x.c.y > dc.y && n < 20 ? .6 : 0) + (counts[f.slice(0, 12)] > 1 ? 1 : 0) + (words.some(w => f.includes(w)) ? 3 : 0)
+      + (x.t === x.t.toUpperCase() ? .6 : 0) - (x.c.rot ? 1 : 0) - (VENUE.test(x.t) || (city && f === fold(city)) ? 1.5 : 0) - (x.t === x.t.toLowerCase() ? 1.5 : 0) - (/,.*\d/.test(x.t) ? 1 : 0);
+  }
+  cand.sort((a, b) => b.s - a.s);
+  let title = lab ? core(lab.t) : cand[0]?.s >= 2.5 ? cand[0].t : '';
+  if (city) for (const c of [city, city]) title = title.replace(new RegExp(`\\s*[-–|,]\\s*${c.replace(/\s\d+$/, '')}(\\s\\d+)?$`, 'i'), ''); // město patří k místu
+  const sector = (all.match(/^(stání|standing|sezení|balkon|balkón|parter|přízemí|golden circle|tribuna[^\n]{0,20})$/im) || [])[1] || '';
+  const time = labelled('time')?.t.match(/(\d{1,2})[:.](\d\d)\s?([ap]m)?/i), col = k => { const v = labelled(k); return v?.col ? v.t : ''; };
+  return { title, place: place.slice(0, 120), time: time ? hm(time[1], time[2], time[3]) : '', cols: { sector: col('sector'), row: col('row'), seat: col('seat') }, sector: sector && sector[0].toUpperCase() + sector.slice(1).toLowerCase() };
+}
+function parse(lines, fileName, hint) {
+  const L = lines.map(l => l.t), all = L.join('\n'), f = { title: '', date: '', time: '', place: '', row: '', seat: '', sector: '' };
+  const d = eventDate(all);
+  if (d) { f.date = d.iso; f.time = d.time; }
+  const at = L.findIndex(l => d && l.includes(d.raw));
+  const pick = re => (all.match(re)?.[1] || '').trim(), each = re => [...all.matchAll(re)].map(m => m[1]);
+  f.all = { row: each(/(?:^|\s)řada\s*:?\s*([\p{L}\d]{1,4})(?=\s|,|$)/gimu), seat: each(/(?:^|\s)(?:místo|sedadlo)\s*:?\s*(\d{1,4})(?=\s|,|$)/gimu) };
+  f.row = f.all.row[0] || ''; f.seat = f.all.seat[0] || '';
+  f.sector = pick(/(?:^|\s)sektor\s*:?\s*([^\n,]{1,30})/im);
+  const cinema = /^\d{15}$/.test(L[0] || '') && /^\D+\d{1,2}\.\d{1,2}\.20\d\d \d{1,2}:\d\d$/.test(L[2] || '');
+  if (cinema) { // Cinema City: popisky jsou jen v obrázku, text má pevné pořadí
+    const nums = L.slice(4).filter(l => /^\d{1,3}$/.test(l)), hall = L.slice(4).find(l => !/^\d{1,3}$/.test(l)) || '';
+    Object.assign(f, { title: L[1], place: `Cinema City ${(L[3] || '').split(' ')[0]}${hall ? ', sál ' + hall : ''}`, row: nums[0] || '', seat: nums[1] || '' });
+  } else if (/ticketportal/i.test(all)) {
+    const stub = L.findIndex(l => /^\d{18}$/.test(l));
+    if (stub >= 0) f.title = L[stub + 1] || '';
+    if (at >= 0 && stub >= 0) f.place = (L.slice(at + 1, at + 4).find(l => /,/.test(l) && /\p{L}{3}/u.test(l)) || '').split(',').slice(0, 2).join(',').trim();
+  }
+  const g = guess(lines, d, hint || fileName);
+  if (d && g.time) f.time = g.time;
+  if (isBad(f.sector)) f.sector = '';
+  for (const k of ['sector', 'row', 'seat']) if (g.cols[k]) f[k] = g.cols[k]; // tabulka: hodnota pod popiskem
+  f.sector ||= g.sector; f.place ||= g.place; f.titled = !!(f.title || g.title); f.title ||= g.title || fileName.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim();
+  f.title = f.title.slice(0, 120);
+  return f;
+}
+const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join('');
+
+// Rozpoznání textu z obrázku. Běží v zařízení, knihovna (asi 6 MB) se stáhne až při prvním použití.
+let ocr_;
+const ocr = () => { const root = new URL('lib/ocr/', location.href).href; return ocr_ ||= import('./lib/ocr/tesseract.esm.min.js').then(m => (m.default || m).createWorker('ces', 1, { workerPath: root + 'worker.min.js', corePath: root + 'tesseract-core-simd-lstm.wasm.js', langPath: root, workerBlobURL: false })).catch(e => { ocr_ = null; throw e; }); };
+// box = plakát na stránce {x, y, w, h}; bez něj se čte celá stránka. Vrací slova v měřítku stránky PDF, y roste nahoru.
+async function ocrWords(src, box, width = 2000) {
+  const b = box || { x: 0, y: 0, w: src.width, h: src.height }, k = Math.min(3, Math.max(box ? .3 : 1, width / b.w)), c = canvas(b.w * k, b.h * k), g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high'; g.drawImage(src, b.x, b.y, b.w, b.h, 0, 0, c.width, c.height);
+  if (box) { // na barevném plakátu má písmo největší kontrast v zelené složce
+    const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 2] = d[i + 1];
+    g.putImageData(im, 0, 0);
+  }
+  const w = await ocr(); await w.setParameters({ tessedit_pageseg_mode: box ? '11' : '3' });
+  const { data } = await w.recognize(c, {}, { blocks: true }), u = 842 / src.height;
+  return (data.blocks || []).flatMap(b => b.paragraphs).flatMap(p => p.lines).flatMap(l => {
+    const ws = l.words.filter(o => /[\p{L}\d]/u.test(o.text) && o.confidence > 45);
+    if (box && !/\p{L}{3}|\d{2}/u.test(ws.map(o => o.text).join(' '))) return []; // smetí z kresby
+    return ws.map(o => ({ conf: o.confidence, t: o.text.replace(/^[„"“'|]+|[„"“'|]+$/g, ''), x: (b.x + o.bbox.x0 / k) * u, w: (o.bbox.x1 - o.bbox.x0) / k * u, y: -(b.y + l.bbox.y1 / k) * u, h: (l.bbox.y1 - l.bbox.y0) / k * u }));
+  });
+}
+// Ozdobné písmo se čte nespolehlivě, proto tři velikosti; u překryvu vyhraje jistější a delší slovo.
+async function posterWords(src, box) {
+  const all = [...await ocrWords(src, box, 1600), ...await ocrWords(src, box, 2000), ...await ocrWords(src, box, 2600)].sort((a, b) => b.conf + 8 * b.t.length - a.conf - 8 * a.t.length), out = [];
+  for (const w of all) if (!out.some(o => Math.min(o.x + o.w, w.x + w.w) - Math.max(o.x, w.x) > .3 * Math.min(o.w, w.w) && Math.min(o.y + o.h, w.y + w.h) - Math.max(o.y, w.y) > .3 * Math.min(o.h, w.h))) out.push(w);
+  return out;
+}
+// Plakáty a obrázky na stránce: souvislé plochy bez bílého pozadí
+function pictures(c) {
+  const n = 8, t = scaled(c, 100 * n, c.height / c.width * 100 * n), W = 100, H = t.height / n | 0, d = t.getContext('2d').getImageData(0, 0, t.width, H * n).data, full = new Uint8Array(W * H), out = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let k = 0; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const i = 4 * ((y * n + v) * t.width + x * n + u); if (Math.min(d[i], d[i + 1], d[i + 2]) < 215) k++; }
+    full[y * W + x] = k > .7 * n * n ? 1 : 0;
+  }
+  for (let i = 0; i < full.length; i++) {
+    if (full[i] !== 1) continue;
+    let x0 = W, x1 = 0, y0 = H, y1 = 0, k = 0; const todo = [i]; full[i] = 2;
+    while (todo.length) { const j = todo.pop(), x = j % W, y = j / W | 0; k++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const [u, v] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) if (u >= 0 && u < W && v >= 0 && v < H && full[v * W + u] === 1) { full[v * W + u] = 2; todo.push(v * W + u); } }
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, z = c.width / W; if (w > 18 && h > 6 && k > .5 * w * h) out.push({ x: x0 * z, y: y0 * z, w: w * z, h: h * z });
+  }
+  return out.sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 3);
+}
+// Co v textu PDF není, doplní se z obrázků na vstupence
+async function withOcr(fields, lines, c, name, hint, page) {
+  if (fields.titled && fields.date && fields.time && fields.place) return fields;
+  const bare = lines.reduce((n, l) => n + l.t.length, 0) < 60;
+  if (!bare && !pictures(c).length) return fields;
+  const before = working; if (working) { working = 'Čtu text z obrázku…'; render(); }
+  try {
+    if (page) c = await drawPage(page, 2400);
+    const found = bare ? toLines(await ocrWords(c), false) : [];
+    for (const b of pictures(c)) found.push(...toLines(await posterWords(c, b), false));
+    const o = parse([...lines, ...found], name, hint), out = { ...fields };
+    for (const k of ['date', 'time', 'place', 'row', 'seat', 'sector']) out[k] ||= k === 'time' && fields.date && o.date !== fields.date ? '' : o[k];
+    if (!fields.titled && o.titled) out.title = o.title;
+    if (!out.all.row.length && !out.all.seat.length) out.all = o.all;
+    return out;
+  } catch (e) { console.warn('OCR', e); return fields; }
+  finally { working = before; }
+}
+const whyBad = e => e?.name === 'PasswordException' ? 'PDF je chráněné heslem' : e?.name === 'InvalidPDFException' ? 'PDF je poškozené' : `nejde přečíst (${String(e?.message || e).slice(0, 120)})`;
+// Ze souboru udělá jednu nebo více vstupenek: {fields, file, code, page, h}
+async function readFile(f) {
+  if (f.size > 10e6) throw new Error(`${f.name} je větší než 10 MB.`);
+  const buf = await f.arrayBuffer(), b = new Uint8Array(buf), out = [];
+  const add = async (fields, fileId, codes, src, page, n) => {
+    const { all = {}, titled, ...base } = fields;
+    for (const [i, q] of (codes.length ? codes : [null]).entries()) {
+      const c = q && await cutCode(q, src, page);
+      // Víc kódů na stránce: řada a místo se přiřadí podle pořadí, jen když jich je stejně jako kódů.
+      const own = codes.length > 1 ? Object.fromEntries(['row', 'seat'].map(k => [k, all[k]?.length === codes.length ? all[k][i] : ''])) : {};
+      out.push({ ...base, ...own, file: fileId, page: n, code: c ? await addFile(c, 'image/png') : '', h: q ? await hash(q.key) : '' });
+    }
+  };
+  if (b[0] === 0x25 && b[1] === 0x50) {
+    let pdf; const pages = [];
+    try { pdf = await openPdf(buf); } catch (e) { // zamčené nebo nečitelné: uloží se celé a údaje se doplní ručně
+      console.warn(f.name, e); const title = (f.hint?.title || f.name.replace(/\.\w+$/, '')).slice(0, 120);
+      toast(`${f.name}: ${whyBad(e)}. Doplň údaje ručně.`);
+      return [{ title, date: '', time: '', place: '', row: '', seat: '', sector: '', file: await addFile(buf, 'application/pdf'), page: 1, code: '', h: '' }];
+    }
+    for (let n = 1; n <= Math.min(pdf.numPages, 30); n++) {
+      const page = await pdf.getPage(n), c = await drawPage(page, 1600);
+      let lines = await textLines(page); if (lines.some(l => /^Uloženo i bez signálu$/.test(l.t))) lines = []; // vytištěná obrazovka této appky, text není z lístku
+      pages.push({ n, page, c, lines, codes: findCodes(c), fields: parse(lines, f.hint?.title || f.name, `${f.hint?.title || ''} ${f.name}`) });
+    }
+    const tick = pages.filter(p => p.codes.length), use = tick.length ? tick : pages.slice(0, 1);
+    for (const p of use) {
+      p.fields = await withOcr(p.fields, p.lines, p.c, f.hint?.title || f.name, `${f.hint?.title || ''} ${f.name}`, p.page);
+      let part = buf, n = p.n;
+      if (use.length > 1) try { // každá vstupenka dostane vlastní PDF, aby šla poslat samostatně
+        const src = await PDFLib.PDFDocument.load(buf), one = await PDFLib.PDFDocument.create();
+        one.addPage((await one.copyPages(src, [p.n - 1]))[0]);
+        part = (await one.save()).slice().buffer; n = 1;
+      } catch { /* zamčené PDF nejde rozdělit, zůstane celé */ }
+      await add(p.fields, await addFile(part, 'application/pdf'), p.codes, p.c, p.page, n);
+    }
+    pdf.destroy();
+  } else if ((b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8)) {
+    const type = b[0] === 0x89 ? 'image/png' : 'image/jpeg', im = await createImageBitmap(new Blob([buf], { type }));
+    const k = Math.min(1, 2000 / Math.max(im.width, im.height)), c = canvas(im.width * k, im.height * k);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(im, 0, 0, c.width, c.height);
+    const name = f.hint?.title || f.name;
+    await add(await withOcr(parse([], name), [], c, name, `${f.hint?.title || ''} ${f.name}`), await addFile(buf, type), findCodes(c), c, null, 1);
+  } else throw new Error(`${f.name} není PDF ani obrázek PNG nebo JPG.`);
+  return out;
+}
+
+/* ═══ ROZPRACOVANÉ PŘIDÁNÍ ═══ */
+// draft = {mode:'pdf'|'link', name, ev, id?}; drafts = fronta, když soubory patří k různým akcím
+let draft = null, drafts = [], working = '', tabAdd = 'pdf';
+const draftFiles = () => new Set([draft, ...drafts].filter(Boolean).flatMap(d => filesOf(d.ev)));
+const busy = () => /^#(pridat|upravit|nastaveni)/.test(location.hash) || !!$('.full');
+const blank = () => ({ title: '', date: '', time: '', place: '', note: '', tickets: [] });
+const linkDraft = () => ({ mode: 'link', ev: { ...blank(), tickets: [{ id: uid(), who: 'Já', row: '', seat: '', sector: '', file: '', code: '', page: 1, h: '', url: '' }] } });
+async function importFiles(list, attach, link) {
+  working = 'Čtu vstupenky…'; if (!attach) { draft = null; go('pridat'); } render();
+  const groups = new Map(); let dup = 0; const errs = [];
+  const known = new Set(live().flatMap(e => e.tickets.map(t => t.h)).filter(Boolean));
+  for (const f of list) {
+    try {
+      for (const r of f.read || await readFile(f)) {
+        if (!attach && r.h && known.has(r.h)) { dup++; continue; }
+        known.add(r.h);
+        if (attach) { Object.assign(draft.ev.tickets[0], { file: r.file, code: r.code, page: r.page, h: r.h }); continue; }
+        const key = [r.title, r.date, r.time].join('|');
+        if (!groups.has(key)) groups.set(key, { mode: 'pdf', link, names: new Set(), ev: { ...blank(), title: r.title, date: r.date, time: r.time, place: r.place } });
+        const g = groups.get(key); g.names.add(f.name);
+        g.ev.tickets.push({ id: uid(), who: 'Já', row: r.row, seat: r.seat, sector: r.sector, file: r.file, code: r.code, page: r.page, h: r.h, url: link || '', ...(r.gen && { gen: true }), ...(f.hint?.m && { m: f.hint.m }) });
+      }
+    } catch (e) { console.error(e); errs.push(/PDF|větší/.test(e.message) ? e.message : `${f.name} se nepodařilo přečíst.`); }
+  }
+  working = '';
+  if (!attach) { drafts = [...groups.values()]; draft = drafts.shift() || null; }
+  render();
+  if (errs.length) toast(errs.join(' ')); else if (dup) toast(dup === 1 ? 'Jednu vstupenku už máš uloženou, přeskakuji ji.' : `${count(dup)} už máš uložené, přeskakuji je.`);
+  else if (attach) toast('Přiloženo, otevře se i bez signálu.');
+  return dup;
+}
+
+/* ═══ VSTUPENKY Z ODKAZU ═══
+   Stránku načte služba (prohlížeč cizí web číst nesmí). Pořadí: odkaz je rovnou PDF nebo obrázek,
+   PDF ke stažení na stránce, nakonec vykreslená stránka a QR kódy z ní. */
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const isFile = buf => { const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)); return (b[0] === 0x25 && b[1] === 0x50) || (b[0] === 0x89 && b[1] === 0x50) || (b[0] === 0xff && b[1] === 0xd8); };
+function pageInfo(buf, base) {
+  const head = new TextDecoder('latin1').decode(buf.slice(0, 2048)), cs = head.match(/charset=["']?([\w-]+)/i)?.[1] || 'utf-8';
+  let html; try { html = new TextDecoder(cs).decode(buf); } catch { html = new TextDecoder().decode(buf); }
+  const doc = new DOMParser().parseFromString(html.replace(/<(br|\/p|\/div|\/tr|\/h\d|\/li)\b/gi, '\n<$1'), 'text/html');
+  const info = { title: '', date: '', time: '', place: '', sure: false, login: !!doc.querySelector('input[type=password]'), pdf: [] };
+  // Údaje, které weby uvádějí pro vyhledávače
+  const found = [];
+  for (const x of doc.querySelectorAll('script[type="application/ld+json"]')) try {
+    const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if ([o['@type']].flat().some(t => /Event$/.test(t)) && o.name && o.startDate) found.push(o); else Object.values(o).forEach(walk); } };
+    walk(JSON.parse(x.textContent));
+  } catch { /* vadný zápis na stránce */ }
+  if (new Set(found.map(o => o.name + o.startDate)).size === 1) {
+    const o = found[0], z = /T.*Z$/.test(o.startDate) ? new Date(o.startDate) : null, m = String(o.startDate).match(/^(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d))?/), at = [o.location].flat()[0];
+    const text = h => new DOMParser().parseFromString(String(h ?? ''), 'text/html').body.textContent.trim();
+    if (m) Object.assign(info, { sure: true, title: text(o.name), date: z ? iso(z) : m[1], time: z ? `${pad(z.getHours())}:${pad(z.getMinutes())}` : m[2] || '',
+      place: [...new Set([text(typeof at === 'string' ? at : at?.name), text(at?.address?.addressLocality)])].filter(Boolean).join(', ') });
+  }
+  const web = doc.querySelector('meta[property="og:title"]')?.content || doc.title || '';
+  doc.querySelectorAll('style, script, noscript').forEach(x => x.remove());
+  if (!info.sure) { info.title = web.replace(/\s+/g, ' ').replace(/ \| [^|]*$/, '').trim(); const d = eventDate(doc.body.textContent.replace(/[ \t\u00a0]+/g, ' ')); if (d) Object.assign(info, { date: d.iso, time: d.time }); }
+  info.title = info.title.slice(0, 120); info.place = info.place.slice(0, 120);
+  for (const a of doc.querySelectorAll('a[href], iframe[src], embed[src], object[data]')) {
+    let u; try { u = new URL(a.getAttribute('href') || a.getAttribute('src') || a.getAttribute('data'), base); } catch { continue; }
+    const t = a.textContent + ' ' + (a.title || '');
+    if (!safeUrl(u) || NOT_TICKET.test(t + decodeURI_(u.pathname)) || /storn|zruš|cancel|delete|smaz|odhl|logout/i.test(t + u.href)) continue;
+    if (/\.pdf$|\/pdf(\/|$)/i.test(u.pathname) || (/(stáhn|vytisk|tisk|download|print)/i.test(t) && /(vstupenk|ticket|pdf)/i.test(t))) { u.hash = ''; if (!info.pdf.includes(u.href)) info.pdf.push(u.href); }
+  }
+  return info;
+}
+const decodeURI_ = s => { try { return decodeURIComponent(s); } catch { return s; } };
+async function loadLink() {
+  readForm();
+  const keep = draft, t0 = keep.ev.tickets[0], url = safeUrl(t0.url.trim().replace(/&amp;/g, '&')), run = loadLink.run = {};
+  if (!url) return toast('Odkaz musí začínat https://');
+  t0.url = url;
+  const say = t => { if (loadLink.run === run && draft === null) { working = t; render(); } };
+  const fetchLink = (u, draw) => api('POST', '/link', { url: u, ...(draw && { draw }) });
+  const asFile = (buf, hint, name) => Object.assign(new File([buf], name || host(url), { type: 'application/pdf' }), { hint: { m: t0.m, ...hint } });
+  draft = null; say('Otevírám odkaz…');
+  let files = [], info = null, err = '';
+  const given = { title: keep.ev.title, date: keep.ev.date, time: keep.ev.time, place: keep.ev.place };
+  const fill = (r, sure) => { for (const k of ['title', 'date', 'time', 'place']) { const v = info?.[k] || given[k]; if (sure ? v : !r[k] && v) r[k] = v; } return r; };
+  try {
+    const buf = await fetchLink(url);
+    if (isFile(buf)) { const f = asFile(buf, { title: given.title }); f.read = (await readFile(f)).map(r => fill(r)); files = [f]; }
+    else {
+      info = pageInfo(buf, buf.url || url);
+      for (const [i, u] of info.pdf.slice(0, 10).entries()) try {
+        say(`Stahuji PDF ${i + 1} z ${Math.min(info.pdf.length, 10)}…`);
+        const pdf = await fetchLink(u);
+        if (!isFile(pdf)) continue;
+        const f = asFile(pdf, { title: info.title }); f.read = (await readFile(f)).filter(r => r.h).map(r => fill(r));
+        if (f.read.length) files.push(f);
+      } catch (e) { if (e.offline || e.status === 401) throw e; console.warn(e); }
+      if (!files.length && info.login) err = 'Stránka chce přihlášení, k vstupenkám se odsud nedostanu. Otevři odkaz, ulož PDF nebo snímek a přilož ho.';
+      else if (!files.length) {
+        say('Hledám na stránce QR kódy…');
+        const f = asFile(await fetchLink(url, true), { title: info.title }), read = (await readFile(f)).map(r => fill(r, info.sure));
+        if (read.some(r => r.h)) { f.read = read.map(r => r.code ? { ...r, file: '', gen: true } : r); files = [f]; }
+        else { for (const k of ['title', 'date', 'time', 'place']) info[k] ||= read[0]?.[k] || ''; err = 'Na stránce jsem nenašel QR kód. Zkontroluj údaje a přilož PDF nebo snímek vstupenky.'; }
+      }
+    }
+  } catch (e) { console.warn(e); err = e.message; }
+  if (loadLink.run !== run || draft !== null || location.hash !== '#pridat' || tabAdd !== 'link') { if (loadLink.run === run) working = ''; return; } // mezitím odešel jinam
+  if (files.length) { if (await importFiles(files, false, url)) { if (!draft) { draft = linkDraft(); render(); } } if (draft) return; err = 'Vstupenku z odkazu se nepodařilo přečíst.'; }
+  working = ''; draft = keep; keep.open = true;
+  for (const k of ['title', 'date', 'time', 'place']) keep.ev[k] ||= info?.login ? '' : info?.[k] || '';
+  render(); toast(err);
+}
+// PDF pro kód vybraný ze stránky. Vzniká až při uložení, aby v něm byly opravené údaje.
+async function makePdf(ev, t) {
+  const W = 1240, H = 1754, c = canvas(W, H), g = c.getContext('2d'), font = (w, n) => { g.font = `${w} ${n}px Archivo, sans-serif`; };
+  await Promise.all([400, 700, 800].map(w => document.fonts.load(`${w} 40px Archivo`, 'Příště ěšč').catch(() => {})));
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#c3182b'; g.fillRect(0, 0, W, 36); g.fillStyle = '#16130f'; g.textBaseline = 'alphabetic';
+  const wrap = (text, max) => { const out = ['']; for (const w of text.split(/\s+/)) { const x = out.at(-1) ? out.at(-1) + ' ' + w : w; if (g.measureText(x).width <= W - 200 || !out.at(-1)) out[out.length - 1] = x; else out.push(w); } if (out.length > max) { out.length = max; out[max - 1] += '…'; } return out; };
+  let y = 150; font(800, 76); for (const l of wrap(ev.title, 3)) { g.fillText(l, 100, y, W - 200); y += 86; }
+  const p = parts(ev.date); font(700, 48); g.fillText(`${p.wd} ${p.d}. ${p.m}. ${p.y}${ev.time ? ` od ${ev.time}` : ''}`, 100, y, W - 200); y += 64;
+  font(400, 42); if (ev.place) for (const l of wrap(ev.place, 2)) { g.fillText(l, 100, y, W - 200); y += 54; }
+  const qr = await createImageBitmap(new Blob([(await file(t.code)).buf], { type: 'image/png' })), size = Math.min(900, 1480 - y);
+  g.imageSmoothingEnabled = false; g.drawImage(qr, (W - size) / 2, y, size, size); y += size + 70;
+  g.textAlign = 'center'; font(700, 56); const seat = seatText(t); if (seat) { g.fillText(seat, W / 2, y, W - 200); y += 66; }
+  if (t.who && t.who !== 'Já') { font(400, 44); g.fillText(t.who, W / 2, y, W - 200); }
+  const pdf = await PDFLib.PDFDocument.create(), page = pdf.addPage([595.28, 842]);
+  page.drawImage(await pdf.embedPng(await png(c)), { x: 0, y: 0, width: 595.28, height: 842 });
+  pdf.setTitle(ev.title);
+  return (await pdf.save()).slice().buffer;
+}
+
+/* ═══ GMAIL ═══
+   Jen čtení a jen po povolení. Maily se čtou v prohlížeči a nikam neodcházejí,
+   uloží se pouze vybrané vstupenky. Přístup platí hodinu a drží se jen v paměti stránky. */
+const MAIL_DAYS = 400, MAIL_MAX = 200, NEW_DAYS = 60;
+const SELLERS = 'ticketportal goout ticketmaster ticketstream ticketpro eventim smsticket cinemacity cinestar premierecinemas enigoo nfctron boomevents simpleticket ticketlive tootoot'.split(' ');
+const WORDS = 'vstupenka vstupenky vstupenek vstupenku ticket tickets eticket e-ticket'.split(' ');
+const MAIL_Q = [
+  `newer_than:${MAIL_DAYS}d -in:chats has:attachment filename:pdf {${[...WORDS, ...SELLERS.map(x => 'from:' + x)].join(' ')}}`,
+  `newer_than:${MAIL_DAYS}d -in:chats -category:promotions -filename:pdf {from:me ${SELLERS.map(x => 'from:' + x).join(' ')}} {${WORDS.join(' ')}}`];
+// Novější mail s přílohou se bere i bez slova vstupenka (třeba přeposlaný sám sobě). Rozhodne až obsah přílohy.
+const FILES_Q = '-in:chats has:attachment {filename:pdf filename:png filename:jpg filename:jpeg filename:pkpass}';
+const MAIL_ANY = [`newer_than:${NEW_DAYS}d ${FILES_Q}`, `newer_than:${MAIL_DAYS}d -in:chats from:me to:me has:attachment`];
+const NOT_TICKET = /faktur|invoice|receipt|[uú][cč]tenk|da[nň]ov|podm[ií]nk|\bvop\b|gdpr|reklama[cč]/i;
+let gtoken = null, mail = null; // mail = {status, items, info, past}
+function gmailAccess(other) {
+  if (!other && gtoken?.until > Date.now()) return Promise.resolve();
+  const scope = 'https://www.googleapis.com/auth/gmail.readonly';
+  return new Promise((ok, fail) => google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID, scope,
+    callback: r => {
+      if (r.error || !google.accounts.oauth2.hasGrantedAllScopes(r, scope)) return fail(new Error('Google čtení mailů nepovolil.'));
+      gtoken = { value: r.access_token, until: Date.now() + (r.expires_in - 60) * 1000 }; ok();
+    },
+    error_callback: e => fail(new Error(e?.type === 'popup_failed_to_open' ? 'Prohlížeč zablokoval okno Googlu.' : 'Okno Googlu se zavřelo bez povolení.'))
+  }).requestAccessToken(other ? { prompt: 'select_account' } : undefined));
+}
+async function gmail(path, retry = 4) {
+  let r;
+  try { r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, { headers: { Authorization: 'Bearer ' + gtoken.value } }); } catch { throw new Error('Gmail není dostupný, zkontroluj připojení.'); }
+  if (r.ok) return r.json();
+  const msg = (await r.json().catch(() => ({}))).error?.message || '';
+  if (retry && (r.status === 429 || r.status >= 500 || /rate|quota/i.test(msg))) { await new Promise(f => setTimeout(f, 1500 * 2 ** (4 - retry))); return gmail(path, retry - 1); }
+  if (r.status === 401) { gtoken = null; throw new Error('Přístup ke Gmailu vypršel, spusť hledání znovu.'); }
+  if (/has not been used|disabled/i.test(msg)) throw new Error('V Google projektu není zapnuté Gmail API.');
+  throw new Error(`Gmail odpověděl chybou ${r.status}.`);
+}
+const b64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function pool(list, run) { let i = 0; await Promise.all(Array.from({ length: 5 }, async () => { while (i < list.length) await run(list[i++]); })); }
+const header = (p, n) => p.headers?.find(h => h.name.toLowerCase() === n)?.value || '';
+function mailParts(m) {
+  const out = { pdf: [], other: [], html: '', plain: '' };
+  (function walk(p) {
+    if (/\.pdf$/i.test(p.filename || '') || (p.mimeType === 'application/pdf' && p.body?.attachmentId)) out.pdf.push({ name: p.filename || 'vstupenka.pdf', id: p.body?.attachmentId, data: p.body?.data, size: p.body?.size || 0 });
+    else if (/\.(png|jpe?g|heic|pkpass)$/i.test(p.filename || '')) { // obrázky vložené do vzhledu mailu (loga) mají Content-ID
+      if (/\.pkpass$/i.test(p.filename) || (p.body?.size > 15000 && (/^attachment/i.test(header(p, 'content-disposition')) || !header(p, 'content-id')))) out.other.push({ name: p.filename, id: p.body?.attachmentId, data: p.body?.data, size: p.body?.size || 0 });
+    } else if (!p.filename && p.body?.data) { const k = p.mimeType === 'text/html' ? 'html' : p.mimeType === 'text/plain' ? 'plain' : ''; if (k && !out[k]) out[k] = new TextDecoder(header(p, 'content-type').match(/charset="?([\w-]+)/i)?.[1] || 'utf-8').decode(b64(p.body.data)); }
+    else if (p.filename && p.body?.attachmentId && !/\.(ics|docx?|xlsx?|pptx?|zip|rar|html?|txt|csv|xml|json|gif|svg|p7s|vcf|isdoc|eml|mp[34]|mov)$/i.test(p.filename)) out.other.push({ name: p.filename, id: p.body.attachmentId, size: p.body.size || 0, sniff: true }); // přílohy bez přípony
+    p.parts?.forEach(walk);
+  })(m.payload);
+  return out;
+}
+// Proč příloha nevypadá jako vstupenka; prázdný text = vypadá. Platební QR na fakturách se nepočítá.
+async function notTicket(buf, img) {
+  const real = c => findCodes(c).some(q => !/^(SPD|SID|BCD)\b/.test(q.text));
+  if (img) {
+    const im = await createImageBitmap(new Blob([buf])), k = Math.min(1, 2000 / Math.max(im.width, im.height));
+    return real(scaled(im, im.width * k, im.height * k)) ? '' : 'na obrázku není QR kód';
+  }
+  const pdf = await openPdf(buf);
+  try {
+    let text = '', code = false;
+    for (let n = 1; n <= Math.min(pdf.numPages, 2); n++) text += (await textLines(await pdf.getPage(n))).map(l => l.t).join('\n') + '\n';
+    if (/vstupenk|e-?ticket|\bticket/i.test(text) && eventDate(text)) return '';
+    if (/faktura|daňový doklad|datum splatnosti|variabilní symbol|invoice/i.test(text)) return 'vypadá jako faktura';
+    for (let n = 1; n <= Math.min(pdf.numPages, 2) && !code; n++) code = real(await drawPage(await pdf.getPage(n), 1600));
+    return code ? '' : 'není v ní QR kód ani slovo vstupenka';
+  } finally { pdf.destroy(); }
+}
+async function pdfFields(buf, title) {
+  const pdf = await openPdf(buf);
+  try { let first; for (let n = 1; n <= Math.min(pdf.numPages, 3); n++) { const f = parse(await textLines(await pdf.getPage(n)), title); first ||= f; if (f.date) return f; } return first; }
+  finally { pdf.destroy(); }
+}
+// Mail bez PDF: datum z textu a odkaz, jehož popisek mluví o vstupence
+function linkFields(parts, subject) {
+  const doc = new DOMParser().parseFromString(parts.html.replace(/<(br|\/p|\/div|\/tr|\/h\d|\/li)\b/gi, '\n<$1'), 'text/html');
+  doc.querySelectorAll('style, script').forEach(x => x.remove());
+  const a = [...doc.links].find(x => /(vstupenk|ticket)/i.test(x.textContent) && /(stáhn|zobraz|otev|moje|tvoje|vaše|vstupenk|download|view|show|open|your|my)/i.test(x.textContent) && !/(podmín|prod|koup|buy|terms|další)/i.test(x.textContent) && safeUrl(x.href));
+  if (!a) return null;
+  const d = eventDate((doc.body.textContent || parts.plain).replace(/[ \t\u00a0]+/g, ' '));
+  return d && { title: subject, date: d.iso, time: d.time, place: '', url: safeUrl(a.href) };
+}
+const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const mailStatus = t => { mail.status = t; const el = $('#ms'); if (el) el.textContent = t; };
+// find = hledání konkrétního mailu podle slov, bez dalších podmínek
+async function scanGmail(find = '', other = false) {
+  const my = mail = { status: 'Čekám na povolení v okně Googlu…', items: null, past: false, find };
+  const access = window.google?.accounts?.oauth2 ? gmailAccess(other) : loadGoogle().then(() => gmailAccess(other)); // okno se musí otevřít hned z klepnutí
+  access.catch(() => {}); render();
+  try {
+    await access;
+    if (mail !== my) return;
+    mailStatus('Hledám maily se vstupenkami…');
+    my.box = (await gmail('profile')).emailAddress || '';
+    const ids = new Map(); // id → stačí přítomnost ve výsledku, nebo se musí posoudit obsah
+    for (const q of find ? [`newer_than:${MAIL_DAYS}d -in:chats ${find}`] : [...MAIL_Q, ...MAIL_ANY]) for (let page = '', n = 0; n < MAIL_MAX;) {
+      const r = await gmail(`messages?maxResults=100&q=${encodeURIComponent(q)}${page && '&pageToken=' + page}`);
+      r.messages?.forEach(x => ids.has(x.id) || ids.set(x.id, !MAIL_ANY.includes(q))); n += 100; if (!(page = r.nextPageToken || '')) break;
+    }
+    const today = iso(new Date()), saved = new Set(live().flatMap(e => e.tickets.map(t => t.m)).filter(Boolean)), items = [], same = new Map();
+    let done = 0, bad = 0, have_ = 0;
+    await pool([...ids.keys()], async id => {
+      if (mail !== my) return;
+      const m = await gmail(`messages/${id}?format=full`), parts = mailParts(m), subject = header(m.payload, 'subject') || 'Vstupenka';
+      const from = header(m.payload, 'from').replace(/<.*>/, '').replace(/"/g, '').trim() || header(m.payload, 'from');
+      const mine = m.labelIds?.includes('SENT') || (my.box && header(m.payload, 'from').toLowerCase().includes(my.box.toLowerCase()));
+      const seller = SELLERS.some(x => header(m.payload, 'from').toLowerCase().includes(x));
+      const base = { from, subject, seller, sent: +m.internalDate, mine: mine && Date.now() - m.internalDate < 14 * 864e5 }; // čerstvě přeposlané sobě se ukáže vždy
+      for (const p of [...parts.pdf, ...(find || mine || !ids.get(id) ? parts.other : [])]) {
+        const key = `${id}:${p.name}`, empty = { title: subject, date: '', time: '', place: '' }, load = async () => b64(p.data || (await gmail(`messages/${id}/attachments/${p.id}`)).data).buffer;
+        const no = skip => items.push({ ...base, key, name: p.name, ...empty, skip });
+        if (saved.has(key)) { have_++; continue; }
+        if (p.size > 13.5e6) { no('je větší než 10 MB'); continue; }
+        if (/\.pkpass$/i.test(p.name)) { no('vstupenku pro Apple Wallet neumím přečíst'); continue; }
+        if (/\.heic$/i.test(p.name)) { no('formát HEIC neumím přečíst'); continue; }
+        if (!find && !base.mine && NOT_TICKET.test(p.name)) { items.push({ ...base, key, name: p.name, ...empty, skip: 'podle názvu to není vstupenka', load }); continue; }
+        let buf, pdf;
+        try {
+          buf = await load(); pdf = new Uint8Array(buf, 0, 1)[0] === 0x25;
+          if (!isFile(buf)) { if (!p.sniff) { bad++; no('soubor není PDF ani obrázek'); } continue; }
+          const sum = hexOf(await crypto.subtle.digest('SHA-256', buf)), twin = same.get(sum);
+          if (twin) { twin.copies = (twin.copies || 1) + 1; twin.mine ||= base.mine; continue; }
+          const x = { ...base, key, name: p.name, buf, ...empty }; same.set(sum, x); items.push(x);
+          try { if (pdf) Object.assign(x, await pdfFields(buf, subject)); } finally { if (!x.title) x.title = subject; }
+          if (!find && !(x.date && seller)) x.skip = await notTicket(buf, !pdf);
+        } catch (e) {
+          if (!gtoken) throw e;
+          console.warn(p.name, e); bad++;
+          const x = items.find(x => x.key === key); if (x) x.skip = whyBad(e); else items.push({ ...base, key, name: p.name, ...empty, skip: `nejde stáhnout (${e.message})`, load });
+        }
+      }
+      if (!parts.pdf.length && parts.html) { const f = linkFields(parts, subject), key = id + ':odkaz'; if (f) saved.has(key) ? have_++ : items.push({ ...base, key, name: '', ...f }); }
+      mailStatus(`Čtu maily ${++done} z ${ids.size}…`);
+    });
+    if (mail !== my) return;
+    // Faktury, výpisy a jiné nesouvisející přílohy se neukazují vůbec, jen to, co vstupenkou být může.
+    for (const x of items.splice(0)) if (!x.skip || x.mine || (!/faktura|podle názvu/.test(x.skip) && !NOT_TICKET.test(x.name) && (x.seller || /vstupen|ticket|l[ií]ste?k/i.test(x.subject + ' ' + x.name)))) items.push(x);
+    bad = items.filter(x => x.skip && !x.mine).length;
+    const known = new Set(live().map(e => e.date + e.title.toLowerCase()));
+    for (const x of items) { x.past = !!x.date && x.date < today; if (x.skip && x.mine) { x.warn = x.skip; x.skip = ''; } x.old = x.past && Date.now() - x.sent > 14 * 864e5; /* u čerstvého mailu může být datum špatně přečtené */ x.known = known.has(x.date + x.title.toLowerCase()); x.on = !x.skip && !x.warn && !x.past && !x.known && !!x.date && !!x.buf; }
+    const rank = x => x.mine && Date.now() - x.sent < 864e5 ? (x.past ? .2 : x.warn ? .5 : 0) : x.past ? 2 : x.mine ? (x.warn ? .5 : 0) : 1; // nahoře čerstvě přeposlané sobě, proběhlé až na konci
+    items.sort((a, b) => a.old - b.old || rank(a) - rank(b) || (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.old ? -1 : 1) * (a.date + a.time).localeCompare(b.date + b.time));
+    mail.items = items; mail.status = '';
+    mail.info = [`Schránka ${my.box}.`, find ? `Maily se slovy „${find}“: ${ids.size}.` : `Prošel jsem maily za posledních 13 měsíců (${ids.size}).`, have_ && `Už uložené vynechávám: ${have_}.`, bad && `Možných vstupenek, které se nepodařilo rozpoznat: ${bad}.`].filter(Boolean).join(' ');
+  } catch (e) { if (mail === my) { mail = { status: '', items: null, error: e.message, find }; } }
+  if (/^#pridat/.test(location.hash) && tabAdd === 'gmail' && !draft) render();
+}
+async function importMail() {
+  const use = mail.items.filter(x => x.on && (x.buf || x.load));
+  if (!use.length) return toast('Nic není vybrané.');
+  try { for (const x of use) x.buf ||= await x.load(); } catch (e) { return toast(e.message); }
+  const files = use.map(x => Object.assign(new File([x.buf], x.name, { type: 'application/pdf' }), { hint: { title: x.title, m: x.key } }));
+  mail = null; await importFiles(files, false);
+}
+function mailView() {
+  const ask = `<form id="mq" autocomplete="off" style="flex: none; margin-top: 18px"><label>Najít konkrétní mail<input name="q" value="${esc(mail?.find || '')}" required placeholder="Třeba název akce"></label><button class="btn line" style="flex: none">Hledat</button></form>`;
+  if (!mail || mail.error) return `<button class="pick" data-act="gmail"><b>Prohledat Gmail</b>Najdu vstupenky v mailech a ty vybereš, které uložit</button>${mail?.error ? `<p class="err" style="margin-top: 12px">${esc(mail.error)}</p>` : ''}<p class="mut" style="margin-top: 12px">Google se zeptá na povolení číst maily. Čtou se jen v tomto zařízení, nikam se neposílají.</p>${ask}`;
+  if (!mail.items) return `<button class="pick" disabled><b id="ms">${esc(mail.status)}</b></button>`;
+  const now = mail.items.filter(x => !x.old && !x.skip), old = mail.items.filter(x => x.old && !x.skip), out = mail.items.filter(x => x.skip), n = mail.items.filter(x => x.on).length;
+  const item = x => { const i = mail.items.indexOf(x), p = x.date && parts(x.date), sub = [p ? `${p.wd} ${p.d}. ${p.m}. ${p.y}${x.time ? ' ' + x.time : ''}` : 'datum nenalezeno', x.place].filter(Boolean).join(', ');
+    return `<div class="mail"><label for="m${i}"><b>${esc(x.title)}</b><span>${esc(sub)}</span><span>${esc([x.from, `mail${x.subject !== x.title ? ` „${x.subject}“` : ''} z ${new Date(x.sent).getDate()}. ${new Date(x.sent).getMonth() + 1}.`, x.name, x.copies && `${x.copies}× stejná příloha`].filter(Boolean).join(', '))}${x.known ? '. Stejnou akci už máš uloženou.' : ''}${x.past && !x.old ? '. Datum už proběhlo, zkontroluj ho.' : ''}</span>${x.skip ? `<span>Nerozpoznáno: ${esc(x.skip)}</span>` : x.warn ? `<span>Zkontroluj: ${esc(x.warn)}.${x.buf ? ' Údaje můžeš doplnit ručně.' : ''}</span>` : ''}</label>${!x.buf && !x.load && !x.url ? '' : x.buf || x.load ? `<input type="checkbox" id="m${i}" data-act="mpick" data-i="${i}" ${x.on ? 'checked' : ''}>` : `<button id="m${i}" class="txt" data-act="mlink" data-i="${i}">Uložit odkaz</button>`}</div>`; };
+  return `<p class="mut">${esc(mail.info)}</p>${now.length ? `<div style="margin-top: 12px">${now.map(item).join('')}</div>` : '<div class="empty" style="margin: 14px 0"><b>Žádná nová vstupenka</b>Na nadcházející akce jsem v mailech nic dalšího nenašel.</div>'}
+    ${old.length ? `<button class="more" data-act="mpast" aria-expanded="${mail.past}"><span>Proběhlé akce</span><span>${old.length}</span></button>${mail.past ? old.map(item).join('') : ''}` : ''}
+    ${out.length ? `<button class="more" data-act="mout" aria-expanded="${!!mail.out}"><span>Nerozpoznané přílohy</span><span>${out.length}</span></button>${mail.out ? out.map(item).join('') : ''}` : ''}
+    ${ask}<button class="txt" data-act="mbox" style="align-self: flex-start; margin: 12px 0">Hledat v jiné schránce</button>
+    <div class="grow"></div><div class="acts"><button class="btn line" data-act="gmail">Hledat znovu</button><button class="btn" id="mgo" data-act="mgo" ${n ? '' : 'disabled'}>Přidat (${n})</button></div>`;
+}
+
+/* ═══ NASTAVENÍ A ZÁLOHA ═══
+   Záloha je jeden soubor JSON se všemi akcemi i s PDF uvnitř. */
+const gear = '<a class="gear" href="#nastaveni" title="Nastavení" aria-label="Nastavení"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7.1 19.7l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.1 14H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.3 7.1l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.9 1.2l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.9 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>';
+let backup = null; // {file, missing} připravené k uložení
+const b64of = async buf => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => fail(r.error); r.readAsDataURL(new Blob([buf])); });
+function viewSettings() {
+  const n = live().reduce((k, e) => k + e.tickets.length, 0), mb = backup && (backup.file.size / 1e6).toLocaleString('cs', { maximumFractionDigits: 1 });
+  app.className = '';
+  app.innerHTML = `<div class="bar"><a class="txt" href="#">Zpět</a></div><h1 style="margin-bottom: 18px">Nastavení</h1><h2>Záloha</h2>
+    <p class="mut">Jeden soubor se všemi akcemi i s PDF uvnitř (${count(n)}). Obsahuje platné vstupenky, tak ho nikomu neposílej.</p>
+    <div class="acts" style="margin-top: 14px"><button class="btn line" data-act="bsave" ${n ? '' : 'disabled'}>${backup ? `Uložit soubor (${mb} MB)` : 'Exportovat zálohu'}</button><button class="btn line" data-act="bload">Importovat zálohu</button></div>
+    ${backup?.missing ? `<p class="err" style="margin-top: 10px">Některé soubory vstupenek se nepodařilo najít (${backup.missing}), v záloze chybí.</p>` : ''}
+    <p class="mut" style="margin-top: 14px">Import jen doplní, co v appce chybí. Uložené vstupenky nepřepíše.</p>`;
+}
+async function makeBackup(say) {
+  const list = live(), ids = [...new Set(list.flatMap(filesOf))], parts = [`{"app":"kefovy-vstupenky","format":1,"version":"${APP_VERSION}","exported":"${new Date().toISOString()}","events":${JSON.stringify(list)},"files":{`];
+  let missing = 0, k = 0;
+  for (const [i, id] of ids.entries()) {
+    say(`Připravuji ${i + 1} z ${ids.length}…`);
+    let f; try { f = await file(id); } catch (e) { if (e.status !== 404) throw new Error(e.offline || e.status === 401 ? 'Některé vstupenky nejsou v tomto zařízení. Připoj se, přihlas a zkus to znovu.' : e.message); }
+    if (!f) { missing++; continue; }
+    parts.push(`${k++ ? ',' : ''}${JSON.stringify(id)}:{"type":${JSON.stringify(f.type)},"data":"${await b64of(f.buf)}"}`);
+  }
+  parts.push('}}');
+  return { file: new File(parts, `kefovy-vstupenky-${iso(new Date())}.json`, { type: 'application/json' }), missing };
+}
+async function saveBackup() {
+  const { file: f } = backup;
+  if (window.showSaveFilePicker) try {
+    const w = await (await showSaveFilePicker({ suggestedName: f.name, types: [{ accept: { 'application/json': ['.json'] } }] })).createWritable();
+    await w.write(f); await w.close(); return true;
+  } catch (e) { if (e.name === 'AbortError') return false; }
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: f.name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return true;
+}
+// Přidá jen chybějící. Soubor zálohy mohl někdo upravit, proto se berou jen známá pole ve správném tvaru.
+async function loadBackup(f) {
+  let d; try { d = JSON.parse(await f.text()); } catch { /* níže */ }
+  if (d?.app !== 'kefovy-vstupenky' || !Array.isArray(d.events) || !d.files || typeof d.files !== 'object') throw new Error('Tohle není záloha vstupenek.');
+  if (d.format !== 1) throw new Error('Záloha je z novější verze appky.');
+  const text = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : '', goodId = v => /^[a-z0-9]{8,64}$/.test(v) ? v : uid(), put_ = new Map();
+  const bring = async id => {
+    if (!id || !Object.hasOwn(d.files, id)) return '';
+    if (!put_.has(id)) { const buf = Uint8Array.from(atob(d.files[id].data), c => c.charCodeAt(0)).buffer; put_.set(id, isFile(buf) && buf.byteLength <= 10e6 ? await addFile(buf, new Uint8Array(buf)[0] === 0x25 ? 'application/pdf' : new Uint8Array(buf)[0] === 0x89 ? 'image/png' : 'image/jpeg') : ''); }
+    return put_.get(id);
+  };
+  const ids = new Set(live().flatMap(e => e.tickets.map(t => t.id))), codes = new Set(live().flatMap(e => e.tickets.map(t => t.h)).filter(Boolean)), next = new Map(events.map(e => [e.id, e]));
+  let added = 0, same = 0, lost = 0;
+  for (const e of d.events) {
+    if (!e || typeof e !== 'object' || !/^\d{4}-\d\d-\d\d$/.test(e.date) || !Array.isArray(e.tickets)) continue;
+    const fresh = [];
+    for (const t of e.tickets) {
+      if (!t || typeof t !== 'object') continue;
+      if (ids.has(t.id) || (t.h && codes.has(t.h))) { same++; continue; }
+      const x = { id: goodId(t.id), who: text(t.who, 40), row: text(t.row, 10), seat: text(t.seat, 10), sector: text(t.sector, 40), page: Number.isInteger(t.page) && t.page > 0 ? t.page : 1, h: text(t.h, 64), url: safeUrl(text(t.url, 2000)), ...(t.gen === true && { gen: true }), ...(t.m && { m: text(t.m) }), file: await bring(t.file), code: await bring(t.code) };
+      if ((t.file && !x.file) || (t.code && !x.code)) lost++;
+      ids.add(x.id); if (x.h) codes.add(x.h); fresh.push(x); added++;
+    }
+    if (!fresh.length) continue;
+    const id = goodId(e.id), old = next.get(id);
+    next.set(id, old && !old.del ? { ...old, tickets: [...old.tickets, ...fresh], u: stamp(old) }
+      : { id, title: text(e.title, 120), date: e.date, time: /^\d\d:\d\d$/.test(e.time) ? e.time : '', place: text(e.place, 120), note: text(e.note), tickets: fresh, u: stamp(old) });
+  }
+  if (added) { events = [...next.values()]; await saveEvents(); }
+  return (added ? `Přidáno: ${count(added)}.` : 'Nic nechybělo, všechno už v appce je.') + (added && same ? ` Už uložené jsem nechal být (${same}).` : '') + (lost ? ` U ${lost} chybí soubor.` : '');
+}
+
+/* ═══ OBRAZOVKY ═══ */
+const go = h => { if (location.hash.slice(1) !== h) location.hash = h; };
+const sorted = () => live().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+const seatText = t => [t.sector && `sektor ${t.sector}`, t.row && `řada ${t.row}`, t.seat && `místo ${t.seat}`].filter(Boolean).join(', ');
+function seats(e) {
+  const t = e.tickets, rows = new Set(t.map(x => x.row)), s = t.map(x => x.seat).filter(Boolean);
+  if (t.length > 1 && rows.size === 1 && s.length === t.length) return `${t[0].row ? `Řada ${t[0].row}, místa` : 'Místa'} ${s.slice(0, -1).join(', ')} a ${s.at(-1)}`;
+  const one = t.length === 1 && seatText(t[0]);
+  return one ? one[0].toUpperCase() + one.slice(1) : count(t.length);
+}
+let urls = [];
+const blobUrl = f => { const u = URL.createObjectURL(new Blob([f.buf], { type: f.type })); urls.push(u); return u; };
+let seq = 0, showPast = false, tab = 0;
+
+async function render() {
+  const my = ++seq, [view, id] = location.hash.slice(1).split('/'), old = urls; urls = [];
+  if (!svc.on) { viewLogin(); }
+  else if (view === 'akce' && live().some(e => e.id === id)) await viewTicket(live().find(e => e.id === id), my);
+  else if (view === 'pridat') viewAdd();
+  else if (view === 'nastaveni') viewSettings();
+  else if (view === 'upravit' && (draft?.id === id || live().some(e => e.id === id))) {
+    if (draft?.id !== id) draft = { mode: 'edit', id, ev: structuredClone(live().find(e => e.id === id)) };
+    viewAdd();
+  } else await viewHome(my);
+  old.forEach(URL.revokeObjectURL);
+}
+
+const note = () => svc.session ? '' : `<div class="note">Přihlášení vypršelo. Uložené vstupenky otevřeš dál, změny se ale neukládají online.<button data-act="relogin">Přihlásit se znovu</button><div id="gbtn"></div></div>`;
+const footText = () => syncing ? 'Ukládám online…' : !svc.session ? 'Nepřihlášeno' : syncErr ? esc(syncErr) + (svc.dirty ? ' Změny se uloží později.' : '') : svc.lastSync ? 'Uloženo online' : '';
+const foot = () => `<div class="foot"><span id="st">${footText()}</span> <button data-act="logout">Odhlásit</button><div>(c) 2026 KeCl v${APP_VERSION}</div></div>`;
+const refreshFoot = () => { const el = $('#st'); if (el) el.innerHTML = footText(); };
+
+function viewLogin() {
+  app.className = '';
+  app.innerHTML = `<div class="head"><span class="grow"></span>${themeBtn()}${portalLink}</div><div class="login"><img src="icons/icon-192.png" alt=""><h1>Kefovy vstupenky</h1><p class="mut">Přihlas se svým Google účtem. Nikdo jiný se sem nedostane.</p><div id="gbtn"></div></div><div class="foot">(c) 2026 KeCl v${APP_VERSION}</div>`;
+  googleButton();
+}
+function googleButton() {
+  loadGoogle().then(() => { const el = $('#gbtn'); if (el) { el.innerHTML = ''; google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', locale: 'cs' }); } })
+    .catch(e => { const el = $('#gbtn'); if (el) el.textContent = e.message; });
+}
+function until(e) {
+  if (!e.time) return '';
+  const [h, m] = e.time.split(':').map(Number), p = parts(e.date), min = Math.round((new Date(p.y, p.m - 1, p.d, h, m) - Date.now()) / 6e4);
+  return min < 0 ? 'už začalo' : min < 60 ? `za ${min} min` : `za ${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+}
+async function viewHome(my) {
+  const today = iso(new Date()), all = sorted(), now = all.filter(e => e.date === today), next = all.filter(e => e.date > today), past = all.filter(e => e.date < today).reverse();
+  const heroes = now.length ? now : next.splice(0, 1);
+  const thumbs = await Promise.all(heroes.map(async e => { const c = e.tickets[0]?.code; const f = c && have.has(c) && await get('files', c); return f ? blobUrl(f) : ''; }));
+  if (my !== seq) return;
+  const hero = heroes.map((e, i) => {
+    const p = parts(e.date), isNow = e.date === today, days = Math.round((new Date(p.y, p.m - 1, p.d) - new Date(new Date().setHours(0, 0, 0, 0))) / 864e5);
+    return `<a class="ticket" href="#akce/${e.id}"><div class="top"><div class="when"><b>${isNow ? 'Dnes' : 'Nejbližší'}</b><span>${isNow ? until(e) : days === 1 ? 'zítra' : `za ${days} ${days < 5 ? 'dny' : 'dní'}`}</span></div>
+      <div class="big${isNow && e.time ? '' : ' sm'}">${isNow ? esc(e.time) || 'Dnes' : `${p.d}. ${p.m}.${e.time ? ` ${esc(e.time)}` : ''}`}</div><div class="name">${esc(e.title)}</div><div>${esc(e.place)}</div></div>
+      <div class="stub">${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : ''}<div><b>${e.tickets.length > 1 ? 'Ukázat vstupenky' : 'Ukázat vstupenku'}</b>${esc(seats(e))}</div><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></div></a>`;
+  }).join('');
+  const row = e => { const p = parts(e.date), y = p.y === new Date().getFullYear() ? '' : ` ${p.y}`; return `<a class="row" href="#akce/${e.id}"><div class="day"><b>${p.d}</b>${MON[p.m - 1]}</div><div class="mid"><b>${esc(e.title)}</b>${esc([`${p.wd}${e.time ? ' ' + e.time : ''}`, e.place].filter(Boolean).join(', '))}${y}</div><div class="cnt">${e.tickets.length} ks</div></a>`; };
+  app.className = 'wide';
+  app.innerHTML = `<div class="head"><img class="logo" src="icons/icon-192.png" alt=""><h1>Vstupenky</h1><a class="btn desk" href="#pridat">Přidat vstupenku</a>${gear}${themeBtn()}${portalLink}</div>${note()}
+    <div class="cols"><div>${hero || `<div class="empty"><b>${all.length ? 'Nic tě nečeká' : 'Zatím tu nic není'}</b>${all.length ? 'Až koupíš další vstupenku, přidej ji sem.' : 'Přidej první vstupenku jako PDF, obrázek nebo odkaz.'}</div>`}
+    <button class="drop" data-act="pick"><b>Přetáhni sem PDF</b>nebo klikni a vyber soubor</button></div>
+    <div>${next.length ? `<h2>Nadcházející</h2>${next.map(row).join('')}` : ''}
+    ${past.length ? `<button class="more" data-act="past" aria-expanded="${showPast}"><span>Proběhlé akce</span><span>${past.length}</span></button>${showPast ? past.map(row).join('') : ''}` : ''}</div></div>
+    <div class="grow"></div><a class="btn phone" href="#pridat" style="flex: none">Přidat vstupenku</a>${foot()}`;
+}
+
+let shareable = null, lock = null;
+async function viewTicket(e, my) {
+  tab = Math.min(tab, e.tickets.length - 1);
+  const t = e.tickets[tab] || {}, link = safeUrl(t.url);
+  let code = null, doc = null, err = '';
+  try { code = await file(t.code); doc = await file(t.file); } catch (x) { err = x.offline ? 'Tahle vstupenka ještě není v zařízení. Otevři ji jednou s připojením.' : x.message; }
+  if (my !== seq) return;
+  const name = `${e.title} ${e.date}${t.seat ? ' misto ' + t.seat : ''}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ');
+  shareable = doc ? { files: [new File([doc.buf], `${name}.${doc.type === 'application/pdf' ? 'pdf' : doc.type === 'image/png' ? 'png' : 'jpg'}`, { type: doc.type })] } : link ? { url: link, title: e.title } : null;
+  const label = (x, i) => x.seat ? `Místo ${x.seat}` : x.who && x.who !== 'Já' ? x.who : `${i + 1}. vstupenka`;
+  const big = [['Sektor', t.sector], ['Řada', t.row], ['Místo', t.seat], ['Pro koho', t.who]].filter(x => x[1]);
+  app.className = '';
+  app.innerHTML = `<div class="bar"><a class="txt" href="#">Zpět</a><a class="txt" href="#upravit/${e.id}">Upravit</a></div>
+    <h1>${esc(e.title)}</h1><p style="margin-top: 6px; font-size: 17px">${esc([longDate(e), e.place].filter(Boolean).join(', '))}</p>${e.note ? `<p class="mut">${esc(e.note)}</p>` : ''}
+    ${e.tickets.length > 1 ? `<div class="tabs">${e.tickets.map((x, i) => `<button data-act="tab" data-i="${i}" aria-pressed="${i === tab}">${esc(label(x, i))}</button>`).join('')}</div>` : ''}
+    <div class="code">${code ? `<img class="qr" src="${blobUrl(code)}" alt="Kód vstupenky">` : doc ? '<div id="prev"></div>' : ''}
+      ${err ? `<p class="err center">${esc(err)}</p>` : ''}${big.length ? `<div class="seat">${big.map(([l, v]) => `<div><span>${l}</span><b${v.length > 8 ? ' class="long"' : ''}>${esc(v)}</b></div>`).join('')}</div>` : ''}
+      <p class="mut center">${doc ? 'Uloženo i bez signálu' : link && !err ? 'Jen odkaz, bez signálu se neotevře' : ''}</p></div>
+    ${link ? `<div class="acts" style="margin-bottom: 10px"><a class="btn line" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Otevřít odkaz</a></div>` : ''}
+    <div class="acts">${doc ? `<button class="btn line" data-act="full">${doc.type === 'application/pdf' ? 'Celé PDF' : 'Celý obrázek'}</button>` : ''}${shareable ? '<button class="btn red" data-act="share">Sdílet</button>' : ''}</div>`;
+  // U vchodu nenech displej zhasnout
+  navigator.wakeLock?.request('screen').then(l => { if (seq === my) lock = l; else l.release(); }).catch(() => {});
+  if (!code && doc) {
+    const el = $('#prev');
+    try { const c = doc.type === 'application/pdf' ? await (async () => { const p = await openPdf(doc.buf); return drawPage(await p.getPage(t.page || 1), 1200); })() : Object.assign(new Image(), { src: blobUrl(doc), alt: 'Vstupenka' });
+      if (my === seq) { c.className = 'page'; c.dataset.act = 'full'; el.replaceWith(c); } } catch { if (el) el.textContent = 'Náhled se nepodařilo vykreslit.'; }
+  }
+}
+async function openFull() {
+  const e = live().find(x => x.id === location.hash.split('/')[1]), t = e?.tickets[tab], doc = t && await file(t.file);
+  if (!doc) return;
+  const box = document.createElement('div'); box.className = 'full'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Celá vstupenka');
+  box.innerHTML = '<div class="bar"><button class="txt" data-act="close">Zavřít</button><button class="txt" data-act="zoom">Zvětšit</button></div><div class="pages"></div>';
+  document.body.append(box); box.querySelector('button').focus();
+  const pages = box.lastChild;
+  if (doc.type !== 'application/pdf') { pages.append(Object.assign(new Image(), { src: blobUrl(doc), alt: 'Vstupenka' })); return; }
+  try { const pdf = await openPdf(doc.buf); for (let n = 1; n <= pdf.numPages && box.isConnected; n++) pages.append(await drawPage(await pdf.getPage(n), 1800)); }
+  catch { pages.innerHTML = `<p class="center">Tohle PDF tu nejde zobrazit. <a href="${blobUrl(doc)}" target="_blank" rel="noopener">Otevřít v prohlížeči</a></p>`; }
+}
+async function share() {
+  if (!shareable) return;
+  if (navigator.canShare?.(shareable)) { try { await navigator.share(shareable); } catch (e) { if (e.name !== 'AbortError') toast('Sdílení se nepovedlo.'); } return; }
+  if (shareable.url) { await navigator.clipboard.writeText(shareable.url).then(() => toast('Odkaz zkopírován.'), () => toast('Odkaz se nepodařilo zkopírovat.')); return; }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(shareable.files[0]), download: shareable.files[0].name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); toast('Uloženo do stažených souborů.');
+}
+
+function viewAdd() {
+  const edit = draft?.mode === 'edit', linkMode = draft?.mode === 'link', d = draft;
+  const people = [...new Set(['Já', ...live().flatMap(e => e.tickets.map(t => t.who))])].filter(Boolean);
+  app.className = '';
+  const field = (k, l, v, x = '') => `<label>${l}<input name="${k}" value="${esc(v)}" ${x}></label>`;
+  const cancel = edit ? `#akce/${d.id}` : '#';
+  const head = `<div class="bar"><a class="txt" href="${cancel}" data-act="cancel">Zrušit</a></div><h1 style="margin-bottom: 14px">${edit ? 'Upravit akci' : 'Nová vstupenka'}</h1>`;
+  const on = linkMode || d?.link ? 'link' : d ? 'pdf' : tabAdd;
+  const seg = edit ? '' : `<div class="tabs" style="margin: 0 0 14px">${[['pdf', 'PDF'], ['gmail', 'Gmail'], ['link', 'Odkaz']].map(([m, l]) => `<button type="button" data-act="mode" data-m="${m}" aria-pressed="${m === on}" ${working ? 'disabled' : ''}>${l}</button>`).join('')}</div>`;
+  if (on === 'gmail' && !working && !d) { loadGoogle().catch(() => {}); app.innerHTML = head + seg + mailView(); return; }
+  if (working || !d) { app.innerHTML = `${head}${seg}<button class="pick" data-act="pick" ${working ? 'disabled' : ''}>${working ? `<b>${working}</b>` : '<b>Vybrat soubor</b>PDF nebo obrázek, klidně víc najednou'}</button>`; return; }
+  if (linkMode && !d.open) {
+    app.innerHTML = `${head}${seg}<form id="f" autocomplete="off">${field('url', 'Odkaz na vstupenky', d.ev.tickets[0].url, 'type="url" inputmode="url" required placeholder="https://"')}
+      <button class="btn" style="flex: none">Načíst vstupenky</button><p class="mut">Zjistím akci, datum a počet vstupenek a z QR kódů udělám PDF, která půjdou otevřít i bez signálu.</p>
+      <button type="button" class="btn line" data-act="byhand" style="flex: none">Vyplnit ručně</button></form>`; return;
+  }
+  const n = d.ev.tickets.length;
+  app.innerHTML = `${head}${seg}<form id="f" autocomplete="off">
+    ${d.mode === 'pdf' ? `<div class="found"><b>${n === 1 ? 'Našel jsem 1 vstupenku' : `Našel jsem ${count(n)}`}</b>${esc([...d.names].join(', '))}${drafts.length ? `<br>Potom ještě: ${esc(drafts.map(x => x.ev.title).join(', '))}` : ''}</div>` : ''}
+    ${linkMode ? field('url', 'Odkaz na vstupenku', d.ev.tickets[0].url, 'type="url" inputmode="url" required placeholder="https://"') + '<button type="button" class="btn line" data-act="load" style="flex: none">Načíst vstupenky z odkazu</button>' : ''}
+    ${field('title', 'Akce', d.ev.title, 'required maxlength="120"')}
+    <div class="pair">${field('date', 'Datum', d.ev.date, 'type="date" required')}${field('time', 'Čas', d.ev.time, 'type="time"')}</div>
+    ${field('place', 'Místo', d.ev.place, 'maxlength="120"')}${field('note', 'Poznámka', d.ev.note, 'maxlength="300"')}
+    <div><h2 style="margin-top: 8px">${n > 1 ? 'Pro koho jsou' : 'Pro koho je'}</h2><datalist id="people">${people.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+    ${d.ev.tickets.map((t, i) => `<div class="who">${n > 1 ? `<div class="bar" style="margin: 0"><b>${i + 1}. vstupenka</b><button type="button" class="rm" data-act="rm" data-i="${i}">Odebrat</button></div>` : ''}
+      ${field('who' + i, 'Jméno', t.who, 'list="people" maxlength="40"')}<div class="pair" style="margin-top: 10px">${field('sector' + i, 'Sektor', t.sector, 'maxlength="40"')}${field('row' + i, 'Řada', t.row, 'maxlength="10"')}${field('seat' + i, 'Místo', t.seat, 'maxlength="10"')}</div></div>`).join('')}</div>
+    ${linkMode ? `<button type="button" class="btn line" data-act="attach" style="flex: none">${d.ev.tickets[0].file ? 'PDF nebo screenshot je přiložený' : 'Přiložit PDF nebo screenshot'}</button><p class="mut">Samotný odkaz se bez signálu neotevře, příloha ano.</p>` : ''}
+    <div class="grow"></div><button class="btn" style="flex: none">${drafts.length ? 'Uložit a pokračovat' : 'Uložit'}</button>
+    ${edit && d.ev.tickets.some(t => t.file && !t.gen) ? '<button type="button" class="btn line" data-act="reread" style="flex: none">Načíst údaje znovu z PDF</button>' : ''}
+    ${edit ? '<button type="button" class="btn line err" data-act="delete" style="flex: none">Smazat akci</button>' : ''}</form>`;
+}
+function readForm() {
+  const f = $('#f'); if (!f || !draft) return;
+  const v = k => f.elements[k]?.value.trim() ?? '';
+  if (draft.mode === 'link' && !draft.open) { draft.ev.tickets[0].url = v('url'); return; }
+  Object.assign(draft.ev, { title: v('title'), date: v('date'), time: v('time'), place: v('place'), note: v('note') });
+  draft.ev.tickets.forEach((t, i) => Object.assign(t, { who: v('who' + i), sector: v('sector' + i), row: v('row' + i), seat: v('seat' + i) }));
+  if (draft.mode === 'link') draft.ev.tickets[0].url = v('url');
+}
+async function save() {
+  readForm();
+  const { ev, mode, id } = draft;
+  if (mode === 'link' && !draft.open) return loadLink();
+  if (mode === 'link' && !(ev.tickets[0].url = safeUrl(ev.tickets[0].url))) return toast('Odkaz musí začínat https://');
+  for (const t of ev.tickets) if (t.gen && t.code) t.file = await addFile(await makePdf(ev, t), 'application/pdf');
+  let target = id;
+  if (mode === 'edit') {
+    const old = events.find(e => e.id === id), keep = new Set(filesOf(ev));
+    drop.push(...filesOf(old).filter(x => !keep.has(x)));
+    events = events.map(e => e.id === id ? { ...ev, u: stamp(e) } : e);
+  } else {
+    // Stejná akce už existuje? Vstupenky se k ní přidají.
+    const same = live().find(e => e.date === ev.date && e.time === ev.time && e.title.toLowerCase() === ev.title.toLowerCase());
+    target = same?.id || uid();
+    events = same ? events.map(e => e === same ? { ...e, tickets: [...e.tickets, ...ev.tickets], u: stamp(e) } : e) : [...events, { id: target, ...ev, u: Date.now() }];
+  }
+  await saveEvents();
+  draft = drafts.shift() || null; tab = 0;
+  if (draft) { render(); scrollTo(0, 0); toast('Uloženo, pokračujeme další akcí.'); } else { leave('akce/' + target); toast('Uloženo'); }
+}
+// Formulář v historii nenechávat, aby se do něj tlačítko Zpět nevracelo
+function leave(h) { tabAdd = 'pdf'; mail = null; history.replaceState(null, '', '#' + h); render(); scrollTo(0, 0); }
+
+/* ═══ OVLÁDÁNÍ ═══ */
+let attachNext = false;
+const acts = {
+  theme() { mode = { auto: 'day', day: 'night', night: 'auto' }[mode]; theme(); },
+  past() { showPast = !showPast; render(); },
+  tab(b) { tab = +b.dataset.i; render(); },
+  full: openFull, share, logout,
+  close() { $('.full')?.remove(); },
+  zoom(b) { const z = $('.pages').classList.toggle('zoom'); b.textContent = z ? 'Zmenšit' : 'Zvětšit'; },
+  load: loadLink, byhand() { readForm(); draft.open = true; render(); },
+  relogin(b) { b.hidden = true; googleButton(); },
+  pick() { attachNext = false; $('#file').click(); },
+  async bsave(b) {
+    if (backup) { try { if (await saveBackup()) { backup = null; toast('Záloha uložena.'); } } catch (e) { toast(e.message); } if (location.hash === '#nastaveni') viewSettings(); return; }
+    b.disabled = true;
+    try { backup = await makeBackup(t => { b.textContent = t; }); } catch (e) { toast(e.message); }
+    if (location.hash === '#nastaveni') viewSettings(); else backup = null;
+  },
+  bload() { $('#bfile').click(); },
+  async reread(b) {
+    readForm(); const d = draft, old = b.textContent; b.disabled = true; b.textContent = 'Čtu údaje…';
+    try {
+      for (const [i, t] of d.ev.tickets.entries()) {
+        if (!t.file || t.gen) continue;
+        const f = await file(t.file), r = (await readFile(new File([f.buf], d.ev.title, { type: f.type }))).find(x => x.h === t.h) || {};
+        if (!i) for (const k of ['title', 'date', 'time', 'place']) if (r[k]) d.ev[k] = r[k];
+        for (const k of ['sector', 'row', 'seat']) t[k] ||= r[k] || '';
+      }
+      if (draft === d) { render(); toast('Údaje načtené znovu, zkontroluj je a ulož.'); }
+    } catch (e) { b.disabled = false; b.textContent = old; toast(e.message); }
+  },
+  attach() { readForm(); attachNext = true; $('#file').click(); },
+  mode(b) {
+    const m = tabAdd = b.dataset.m; drafts = [];
+    draft = m === 'link' ? linkDraft() : null; render();
+  },
+  gmail() { scanGmail(); }, mbox() { scanGmail('', true); }, mout() { mail.out = !mail.out; render(); }, mgo: importMail,
+  mpick(b) { mail.items[+b.dataset.i].on = b.checked; const n = mail.items.filter(x => x.on).length, go = $('#mgo'); go.textContent = `Přidat (${n})`; go.disabled = !n; },
+  mpast() { mail.past = !mail.past; render(); },
+  mlink(b) { const x = mail.items[+b.dataset.i]; tabAdd = 'link'; draft = linkDraft(); Object.assign(draft.ev, { title: x.title, date: x.date, time: x.time }); Object.assign(draft.ev.tickets[0], { url: x.url, m: x.key }); render(); scrollTo(0, 0); loadLink(); },
+  rm(b) { readForm(); draft.ev.tickets.splice(+b.dataset.i, 1); render(); },
+  cancel() { draft = null; drafts = []; tabAdd = 'pdf'; mail = null; },
+  async delete() {
+    if (!confirm(`Smazat akci „${draft.ev.title}“ i s jejími vstupenkami?\n\nSmaže se i online a nejde to vrátit.`)) return;
+    const old = events.find(e => e.id === draft.id); drop.push(...filesOf(old));
+    events = events.map(e => e === old ? { id: old.id, del: true, u: stamp(old) } : e);
+    draft = null; await saveEvents(); leave(''); toast('Smazáno');
+  }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) acts[b.dataset.act](b); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') acts.close(); });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'mq') { const q = e.target.elements.q.value.trim(); if (q) scanGmail(q); return; } const b = e.target.querySelector('button:not([type])'); if (b.disabled) return; b.disabled = true; save().catch(x => toast(x.message)).finally(() => { b.disabled = false; }); });
+$('#file').addEventListener('change', e => { const l = [...e.target.files]; e.target.value = ''; if (l.length) importFiles(l, attachNext); });
+$('#bfile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  toast('Načítám zálohu…');
+  try { const t = await loadBackup(f); backup = null; if (location.hash === '#nastaveni') viewSettings(); toast(t); } catch (x) { console.warn(x); toast(/záloh/i.test(x.message) ? x.message : 'Zálohu se nepodařilo načíst.'); }
+});
+for (const t of ['dragover', 'dragleave', 'drop']) addEventListener(t, e => {
+  if (!svc.on || !e.dataTransfer?.types.includes('Files')) return;
+  e.preventDefault(); document.body.classList.toggle('over', t === 'dragover');
+  if (t === 'drop' && !working && draft?.mode !== 'edit') importFiles([...e.dataTransfer.files], false);
+});
+addEventListener('hashchange', () => { backup = null; acts.close(); lock?.release().catch(() => {}); lock = null; if (!/^#(pridat|upravit)/.test(location.hash)) { draft = null; drafts = []; tabAdd = 'pdf'; mail = null; } if (/^#akce/.test(location.hash)) tab = 0; render(); scrollTo(0, 0); });
+addEventListener('online', () => sync().catch(() => {}));
+document.addEventListener('visibilitychange', () => { if (document.hidden || !svc.on) return; theme(); if (!busy()) render(); if (Date.now() - (svc.lastSync || 0) > 6e4 || svc.dirty) sync().catch(() => {}); });
+
+/* ═══ THEME TOGGLE ═══ Auto → Den → Noc → Auto, bez ukládání volby */
+let mode = 'auto';
+const isDay = () => { const h = new Date().getHours(); return h >= 6 && h < 19; };
+const ICON = { auto: '<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 0 0 13z"/>', day: '<circle cx="8" cy="8" r="3.5"/><path d="M8 0v2M8 14v2M0 8h2M14 8h2M2.3 2.3l1.5 1.5M12.2 12.2l1.5 1.5M2.3 13.7l1.5-1.5M12.2 3.8l1.5-1.5" stroke="currentColor" stroke-width="1.5"/>', night: '<path d="M6 1a7 7 0 1 0 9 9A6 6 0 0 1 6 1z"/>' };
+const themeInner = () => `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="currentColor">${ICON[mode]}</svg>`;
+// V tlačítku je jen ikonka, slovy režim říká popisek
+const themeLabel = () => `Režim zobrazení: ${{ auto: `Auto (${isDay() ? 'den' : 'noc'})`, day: 'Den', night: 'Noc' }[mode]}`;
+const themeBtn = () => `<button class="theme-toggle" data-act="theme" data-mode="${mode}" aria-label="${themeLabel()}" title="${themeLabel()}">${themeInner()}</button>`;
+function theme() {
+  document.documentElement.setAttribute('data-theme', mode === 'day' || (mode === 'auto' && isDay()) ? 'light' : 'dark');
+  const b = $('.theme-toggle'); if (b) { b.dataset.mode = mode; b.innerHTML = themeInner(); b.title = themeLabel(); b.setAttribute('aria-label', b.title); }
+}
+setInterval(() => { theme(); if ($('.ticket') && !document.hidden) render(); }, 60000);
+
+/* ═══ START ═══ */
+(async () => {
+  theme();
+  svc = await get('kv', 'svc') || {}; events = await get('kv', 'events') || []; drop = await get('kv', 'drop') || [];
+  have = new Set(await db('files', 'readonly', o => o.getAllKeys()));
+  await render();
+  if (svc.on) sync().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(e => console.warn(e));
+})().catch(e => { app.innerHTML = `<p class="err">Appku se nepodařilo spustit: ${esc(e.message)}</p>`; });
+</script>
+</body>
+</html>

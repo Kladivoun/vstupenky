@@ -1,6 +1,6 @@
 # Kefovy vstupenky
 
-(c) 2026 KeCl v1.5
+(c) 2026 KeCl v1.6
 
 Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře dnešní vstupenku s velkým QR kódem, funguje i bez signálu.
 
@@ -9,7 +9,7 @@ Osobní appka na vstupenky (PDF, obrázky, odkazy). V den akce ukáže nahoře d
 - `index.html`: aktuální verze appky, na webu `https://kladivoun.github.io/vstupenky/`
 - `Archiv/`: všechny verze. Starší verzi obnovíš zkopírováním zpět do `index.html` (v podadresáři samostatně neběží, chybí jí `lib/`)
 - `sw.js`: otevírání bez signálu. S novou verzí appky je potřeba zvýšit i číslo v `CACHE`
-- `lib/`: knihovny pdf.js 4.10.38, pdf-lib 1.17.1, jsQR 1.4.0 a písmo Archivo
+- `lib/`: knihovny pdf.js 4.10.38, pdf-lib 1.17.1, jsQR 1.4.0, Tesseract.js 7.0.0 s českým jazykem (`lib/ocr/`, rozpoznání textu z obrázku) a písmo Archivo
 - `worker/`: služba s Google přihlášením a úložištěm
 
 ## Zapnutí služby (jednou)
@@ -30,6 +30,10 @@ Používá stejný Google projekt a stejné oprávnění `gmail.readonly` jako P
 ## Vstupenky z odkazu
 
 Cizí web prohlížeč přečíst nesmí, stránku proto načte služba (jen pro přihlášeného majitele). Appka použije PDF z odkazu nebo PDF ke stažení na stránce. Když tam žádné není, služba stránku vykreslí přes Cloudflare Browser Run (`BROWSER` ve `worker/wrangler.jsonc`, bezplatný tarif 10 minut denně) a appka z ní vyčte QR kódy a udělá z nich PDF. Stránky za přihlášením takto načíst nejde.
+
+## Záloha
+
+Nastavení (ozubené kolečko) umí export a import jednoho souboru JSON se všemi akcemi i PDF. Import jen doplní chybějící. Záloha obsahuje platné vstupenky, do repozitáře nepatří (hlídá to i `.gitignore`).
 
 ## Testy
 
